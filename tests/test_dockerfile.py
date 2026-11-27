@@ -91,3 +91,11 @@ def test_the_healthcheck_asks_the_port_where_health_answers(
         exec(healthcheck_code(), {})  # noqa: S102 - the image's own healthcheck line
 
     assert stop.value.code == 0 and asked == [f"http://127.0.0.1:{port}/health"]
+
+
+def test_numpy_and_blas_use_one_thread_per_worker_unless_set_otherwise() -> None:
+    """Their thread pools follow the cores of the node, not the CPU limit of the container (guide for services,
+    chapter 3). One thread each cost nothing measurable (M93: equal CPU seconds, 2 workers, 5 requests at once) and
+    keeps a big node from running a pool per worker (D121); the variables stay settable."""
+    text = DOCKERFILE
+    assert "OMP_NUM_THREADS=1" in text and "OPENBLAS_NUM_THREADS=1" in text

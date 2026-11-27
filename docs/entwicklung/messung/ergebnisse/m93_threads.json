@@ -1,0 +1,306 @@
+[
+ {
+  "threads": "unset",
+  "ready_s": 61.0,
+  "warm_up": [
+   [
+    "Wasser",
+    200,
+    15.36
+   ],
+   [
+    "Baum",
+    200,
+    6.2
+   ],
+   [
+    "Sonne",
+    200,
+    4.48
+   ]
+  ],
+  "answers": [
+   [
+    "Photosynthese",
+    200,
+    18.77
+   ],
+   [
+    "Optik",
+    200,
+    4.06
+   ],
+   [
+    "Französische Revolution",
+    200,
+    23.11
+   ],
+   [
+    "Klimawandel",
+    200,
+    24.11
+   ],
+   [
+    "Bruchrechnung",
+    200,
+    20.03
+   ],
+   [
+    "Vulkan",
+    200,
+    4.8
+   ],
+   [
+    "Demokratie",
+    200,
+    3.74
+   ],
+   [
+    "Elektrischer Strom",
+    200,
+    3.67
+   ],
+   [
+    "Mittelalter",
+    200,
+    5.99
+   ]
+  ],
+  "ok": 9,
+  "median_s": 5.99,
+  "p90_s": 23.11,
+  "max_s": 24.11,
+  "wall_s": 24.13,
+  "cpu_s": 27.54,
+  "cores": 1.14,
+  "memory_mib": 3315
+ },
+ {
+  "threads": "1",
+  "ready_s": 21.1,
+  "warm_up": [
+   [
+    "Wasser",
+    200,
+    5.79
+   ],
+   [
+    "Baum",
+    200,
+    5.76
+   ],
+   [
+    "Sonne",
+    200,
+    4.47
+   ]
+  ],
+  "answers": [
+   [
+    "Photosynthese",
+    200,
+    10.02
+   ],
+   [
+    "Optik",
+    200,
+    6.08
+   ],
+   [
+    "Französische Revolution",
+    200,
+    19.13
+   ],
+   [
+    "Klimawandel",
+    200,
+    22.59
+   ],
+   [
+    "Bruchrechnung",
+    200,
+    15.54
+   ],
+   [
+    "Vulkan",
+    200,
+    8.45
+   ],
+   [
+    "Demokratie",
+    200,
+    8.19
+   ],
+   [
+    "Elektrischer Strom",
+    200,
+    5.9
+   ],
+   [
+    "Mittelalter",
+    200,
+    9.65
+   ]
+  ],
+  "ok": 9,
+  "median_s": 9.65,
+  "p90_s": 19.13,
+  "max_s": 22.59,
+  "wall_s": 25.2,
+  "cpu_s": 28.3,
+  "cores": 1.12,
+  "memory_mib": 3257
+ },
+ {
+  "threads": "2",
+  "ready_s": 18.1,
+  "warm_up": [
+   [
+    "Wasser",
+    200,
+    4.62
+   ],
+   [
+    "Baum",
+    200,
+    4.55
+   ],
+   [
+    "Sonne",
+    200,
+    3.86
+   ]
+  ],
+  "answers": [
+   [
+    "Photosynthese",
+    200,
+    11.06
+   ],
+   [
+    "Optik",
+    200,
+    7.5
+   ],
+   [
+    "Französische Revolution",
+    200,
+    16.91
+   ],
+   [
+    "Klimawandel",
+    200,
+    12.91
+   ],
+   [
+    "Bruchrechnung",
+    200,
+    13.64
+   ],
+   [
+    "Vulkan",
+    200,
+    7.33
+   ],
+   [
+    "Demokratie",
+    200,
+    8.85
+   ],
+   [
+    "Elektrischer Strom",
+    200,
+    4.27
+   ],
+   [
+    "Mittelalter",
+    200,
+    8.39
+   ]
+  ],
+  "ok": 9,
+  "median_s": 8.85,
+  "p90_s": 13.64,
+  "max_s": 16.91,
+  "wall_s": 22.03,
+  "cpu_s": 28.15,
+  "cores": 1.28,
+  "memory_mib": 3233
+ },
+ {
+  "threads": "unset",
+  "ready_s": 15.0,
+  "warm_up": [
+   [
+    "Wasser",
+    200,
+    4.75
+   ],
+   [
+    "Baum",
+    200,
+    4.57
+   ],
+   [
+    "Sonne",
+    200,
+    3.89
+   ]
+  ],
+  "answers": [
+   [
+    "Photosynthese",
+    200,
+    16.53
+   ],
+   [
+    "Optik",
+    200,
+    2.89
+   ],
+   [
+    "Französische Revolution",
+    200,
+    19.92
+   ],
+   [
+    "Klimawandel",
+    200,
+    21.42
+   ],
+   [
+    "Bruchrechnung",
+    200,
+    17.17
+   ],
+   [
+    "Vulkan",
+    200,
+    3.97
+   ],
+   [
+    "Demokratie",
+    200,
+    3.33
+   ],
+   [
+    "Elektrischer Strom",
+    200,
+    3.17
+   ],
+   [
+    "Mittelalter",
+    200,
+    5.54
+   ]
+  ],
+  "ok": 9,
+  "median_s": 5.54,
+  "p90_s": 19.92,
+  "max_s": 21.42,
+  "wall_s": 21.43,
+  "cpu_s": 27.83,
+  "cores": 1.3,
+  "memory_mib": 3252
+ }
+]

@@ -79,6 +79,10 @@ WORKDIR /app
 # jeder Start einen Fehler fuer ein Modell, das dem Image mit Absicht fehlt (Audit 2026-09-29, O9)
 ARG MODEL2VEC_ID
 ARG SPACY_MODEL
+# numpy/BLAS je Worker ein Thread: ihre Pools folgen den Kernen des Knotens, nicht dem CPU-Limit; gemessen ohne
+# Nachteil (M93, D121), per Env ueberschreibbar
+ENV OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     ZIM_DIR=/data/zim \

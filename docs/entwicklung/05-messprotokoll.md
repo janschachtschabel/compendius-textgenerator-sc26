@@ -5158,3 +5158,30 @@ Rohdaten: `m92_hauptartikel_substantive.json` (Gold je Thema, Wechsel der Absät
 `m92_hauptartikel_schutz.json` (dasselbe für die Varianten mit Grenzen, dazu die Nebenartikel je Thema und Variante)
 und `m92_blindnoten.json` (Noten und Wechsel je Thema, ohne Artikeltexte). Skripte: `mc_hauptartikel_substantive.py`,
 `mc_hauptartikel_schutz.py`, `mc_hauptartikel_text.py`.
+
+## M93 Thread-Grenzen von numpy/BLAS je Worker (27.11.2026)
+
+Der Leitfaden für Dienste (Kapitel 3, Fassung November 2026) verlangt, `OMP_NUM_THREADS` und `OPENBLAS_NUM_THREADS`
+zu setzen und unter Last zu messen: Die Pools von numpy und BLAS folgen den Kernen des Knotens, nicht dem CPU-Limit des
+Containers. Gemessen mit `mc_threads.py` (Ergebnis `ergebnisse/m93_threads.json`), Image vom Stand `5cd82bd` (vor
+2.27.0), je Variante ein frischer Einmal-Container mit zwei Workern, 6 GiB und den Archiven
+`wikipedia_de_all_nopic_2026-01` und `klexikon_de_all_maxi_2026-08` nur lesend; Docker Desktop mit 16 Kernen. Je
+Variante drei Themen zum Aufwärmen nacheinander, dann neun andere Themen als `llm-free`, Teil 1, fünf Anfragen
+zugleich. `unset` am Anfang und am Ende: Die erste Variante zahlt das Lesen der Archive in den Seiten-Cache des
+Rechners (Start 61 s statt 15 bis 21 s).
+
+| Threads | Median je Anfrage | P90 | Gesamtdauer | CPU-Sekunden | Kerne im Mittel | Speicher danach |
+|---|---|---|---|---|---|---|
+| ungesetzt (zuerst) | 6,0 s | 23,1 s | 24,1 s | 27,5 | 1,14 | 3,24 GiB |
+| 1 | 9,7 s | 19,1 s | 25,2 s | 28,3 | 1,12 | 3,18 GiB |
+| 2 | 8,9 s | 13,6 s | 22,0 s | 28,2 | 1,28 | 3,16 GiB |
+| ungesetzt (zuletzt) | 5,5 s | 19,9 s | 21,4 s | 27,8 | 1,30 | 3,18 GiB |
+
+- Die CPU-Sekunden sind in allen Varianten gleich (27,5 bis 28,3): numpy/BLAS rechnet im Dienst so wenig, dass eine
+  Grenze nichts spart und nichts kostet. Die Kerne im Mittel bleiben bei gut einem, wie in der Lastmessung vom
+  29.09. (Interpreter-Sperre).
+- Median und P90 schwanken mit der Reihenfolge, in der die neun Anfragen auf die zwei Worker fallen; die Gesamtdauer
+  liegt in allen Varianten zwischen 21 und 25 s, ohne Richtung.
+- **Entschieden D121:** `OMP_NUM_THREADS=1` und `OPENBLAS_NUM_THREADS=1` als Vorgabe im Image und sichtbar im
+  Helm-Chart; per Env überschreibbar. Ohne messbaren Nachteil, und auf einem großen Knoten startet nicht jeder Worker
+  einen Pool mit so vielen Threads, wie der Knoten Kerne hat.

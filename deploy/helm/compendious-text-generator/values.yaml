@@ -130,6 +130,8 @@ api:
   ## @param api.env Nur für die API, in einer eigenen ConfigMap; PUBLIC_PORT, INTERNAL_PORT und TEMPLATES_DIR setzt das Chart
   env:
     WEB_CONCURRENCY: "2"
+    OMP_NUM_THREADS: "1"         # numpy/BLAS je Worker ein Thread, wie im Image (M93, D121); WEB_CONCURRENCY x 2 GiB passt ins Limit
+    OPENBLAS_NUM_THREADS: "1"
     LLM_ENABLED: "true"
     B_API_KEY_SOURCE: delegation # Delegations-Token, das der Proxy der b-api mit forwardDelegation mitschickt (D117)
     # B_API_DELEGATION_HEADER: X-...  # nur, wenn der Proxy-Eintrag einen delegationHeader nennt; sonst Authorization
