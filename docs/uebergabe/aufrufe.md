@@ -1,12 +1,12 @@
 # Aufrufe: alter und neuer Dienst
 
-[Übergabe](README.md) · Stand 05.11.2026 · Release 2.26.1
+[Übergabe](README.md) · Stand 27.11.2026 · Release 2.27.0
 
 Diese Seite zeigt, wie die aufrufenden Systeme vom alten Dienst (`/api/v1`) auf den neuen (`/api/v2`) umsteigen: die
 Aufrufe vorher und nachher, die Profile, die Wahl der drei Teile und wie man aus der Antwort nur den fertigen Text
 oder nur die QA-Paare holt, dazu den Aufruf über die b-api und Eingaben ohne Repository. Die Anfragen an den neuen
 Dienst sind am 30.09.2026 gelaufen; die Beispiele mit Text statt Knoten (D114) und zu `X-B3-TraceId` am 05.11.2026
-gegen 2.26.1 (mit `llm-free`), und alle Anfragekörper sind gegen das Schema von 2.26.1 geprüft. Den Weg über die b-api
+gegen 2.26.1 (mit `llm-free`), und alle Anfragekörper sind gegen das Schema von 2.27.0 geprüft. Den Weg über die b-api
 beschreibt diese Seite nach ihrer Dokumentation; er geht, sobald der Proxy-Eintrag besteht
 ([Steckbrief](steckbrief.md), B-API). Die Aufrufe des alten Dienstes sind aus seinem Code abgeleitet (compendious
 0.2.0), denn er läuft hier nicht mehr. Alle Felder mit Beispielen je Profil zeigt `/docs` des Dienstes.
@@ -23,7 +23,7 @@ beschreibt diese Seite nach ihrer Dokumentation; er geht, sobald der Proxy-Eintr
 | Begriffe mit Wikipedia-Artikel | `POST /api/v1/linker` (live bei Wikipedia) | `POST /api/v2/entities` (lokal, mit Wikidata- und GND-Nummer) |
 | Länge | `config.length`, Vorgabe 6.000 Zeichen | `target_length`, Vorgabe des Profils, in allen 30.000 (D70, bis dahin 12.000); eine Richtgröße, der Text wird so lang, wie die Quellen tragen; seit 2.19.0 in den wörtlichen Profilen oft deutlich länger (D102) |
 | Eingang | ein Text, aus dem ein LLM Begriffe zieht | `topic`, ein Material oder eine Sammlung als Text (`material`, `collection_context`), eigene Quellen (`sources`) oder ein Knoten des Repositorys (`node_id`, `collection_id`) |
-| Zugang | ohne Schlüssel | direkt: Header `X-API-Key`, sobald `API_KEYS` gesetzt ist; über die b-api: `Authorization: Bearer <Schlüssel>` (siehe [Über die b-api](#über-die-b-api)) |
+| Zugang | ohne Schlüssel | direkt: Header `X-API-Key`, sobald `API_KEYS` gesetzt ist; über die b-api: der Schlüssel der b-api als `Authorization: Bearer <Schlüssel>`; der Dienst bekommt von ihr ein Delegations-Token (siehe [Über die b-api](#über-die-b-api)) |
 | Grenze | 60 Anfragen je Minute und IP | keine im Dienst (`RATE_LIMIT`, Vorgabe 0, D104); die b-api begrenzt je Schlüssel |
 | Fehler | HTTP 200 mit „# Fehler bei der Generierung“ als Text | HTTP-Status mit JSON (siehe [Fehler](#fehler)) |
 | Nachverfolgung | keine | B3-Header (`X-B3-TraceId`) werden gelesen und weitergegeben; die Antwort nennt die Spur in `X-B3-TraceId` |
@@ -71,9 +71,12 @@ antwortet dann mit 422: dort den Körper aus einer UTF-8-Datei senden (`--data-b
 
 Hinter der b-api ruft man den Dienst über ihren Proxy, mit dem Schlüssel der b-api statt `X-API-Key`. Die Pfade
 hinter dem Proxy-Namen sind dieselben wie direkt. Die b-api prüft den Schlüssel, begrenzt und bucht je Schlüssel und
-reicht ihn als `Authorization` weiter; der Dienst nimmt ihn für seine eigenen LLM-Aufrufe, so laufen auch deren
-Kosten auf diesen Schlüssel (`B_API_KEY_SOURCE=request`, `API_KEYS` bleibt leer, D105). Lehnt die b-api den
-Schlüssel für das LLM ab, läuft die Anfrage mit den Regeln weiter wie `llm-free`, statt zu scheitern (D106).
+gibt dem Dienst ein Delegations-Token `bdt_…` mit (`forwardDelegation`); der Dienst reicht es für seine eigenen
+LLM-Aufrufe unverändert zurück, so laufen auch deren Kosten auf den Schlüssel des Aufrufers
+(`B_API_KEY_SOURCE=delegation`, `API_KEYS` und `B_API_KEY` bleiben leer, D117). Soll die Person dabei sein, ruft man
+über den Repository-Proxy `/bapi/**` des Repositorys mit einer edu-sharing-Sitzung ([Leitfaden 2.2](leitfaden/02-2-dienst-hinter-b-api.md)).
+Lehnt die b-api das Token für das LLM ab, läuft die Anfrage mit den Regeln weiter wie `llm-free`, statt zu scheitern
+(D106).
 
 ```bash
 export BAPI=https://b-api.staging.openeduhub.net   # die b-api (hier Staging)
@@ -244,7 +247,7 @@ curl -sS --max-time 240 -X POST "$KOMPENDIUM/api/v2/compendium" \
 `parts` nennt die Teile; ohne das Feld sind es alle drei. Teil 3 beschreibt eine Sammlung: die aus `collection_id` oder,
 wenn das Feld leer ist, eine Sammlung des eingestellten Repositorys in `node_id` (D77). Ohne Sammlung enthält das
 Kompendium Teil 1 und 2, auch wenn `knowledge_collection_id` gesetzt ist, und `parts_status` meldet Teil 3 als
-`unavailable`; `parts: ["collection"]` allein ist dann ein 422, mit einem Material in `node_id` ein 503.
+`unavailable`; `parts: ["collection"]` allein ist dann ein 422, mit einem Material in `node_id` ebenso (D119).
 
 Eine Sammlung kann drei Rollen haben, meist mit derselben ID:
 
@@ -448,7 +451,7 @@ Alle Felder von `POST /api/v2/compendium` im Überblick; jedes ist optional, ein
 | | `curriculum_check` | `rule-based`, `llm` | wer die gefundenen Lehrplanelemente beurteilt |
 | Wiederverwendung | `existing_markdown`, `regenerate_sections` | früheres Kompendium; Baustein-IDs | redaktionell geprüfte Bausteine bleiben wörtlich, nur die genannten entstehen neu |
 
-Ein Schalter, der ein LLM braucht, ist auf einem Server ohne LLM ein 503. `/api/v2/qa` nimmt die Eingänge `text`,
+Ein Schalter, der ein LLM braucht, ist auf einem Server ohne LLM ein 422 (D119). `/api/v2/qa` nimmt die Eingänge `text`,
 `topic`, `node_id` (mit `repository`), `material`, `collection_context`, dazu `subject`, `preset`, `article_choice`, `method`
 (`rule-based` oder `llm`), `count`, `max_answer_length` und `levels` (siehe [QA-Paare](#qa-paare)).
 
@@ -531,18 +534,19 @@ curl -sS -X POST "$KOMPENDIUM/api/v2/entities" \
 
 ## Fehler
 
-Fehler kommen als HTTP-Status mit JSON in `detail`, etwa bei einem unbekannten Thema:
-`{"detail": {"message": "Thema in den Archiven nicht gefunden", "resolution": {…, "alternatives": []}}}`.
+Fehler kommen als HTTP-Status mit JSON in `detail`, dazu `trace_id`, dieselbe Kennung wie im Header `X-B3-TraceId`
+und in den Logzeilen (D119; damit findet der Betrieb die Anfrage), etwa bei einem unbekannten Thema:
+`{"detail": {"message": "Thema in den Archiven nicht gefunden", "resolution": {…, "alternatives": []}}, "trace_id": "…"}`.
 
 | Status | wann |
 |---|---|
 | 401 | `API_KEYS` ist gesetzt und der Header `X-API-Key` fehlt oder passt nicht; über die b-api: ihr Schlüssel fehlt, ist ungültig oder steht nicht als `Bearer` da |
 | 404 | Thema nicht in den Archiven (`resolution.alternatives` schlägt andere vor), oder nach dem LLM passt keiner der Artikel, die die Regeln fanden (dann ein Fach oder ein genaueres Thema angeben; D85), Sammlung, Knoten oder Template unbekannt |
 | 413 | Körper größer als erlaubt (`REQUEST_BODY_MAX_BYTES`) |
-| 422 | ein Feld oder eine Kombination ist nicht erlaubt, etwa `knowledge_collection_id` ohne Teil 1; Körper kein UTF-8-JSON |
+| 422 | ein Feld oder eine Kombination ist nicht erlaubt, etwa `knowledge_collection_id` ohne Teil 1; Körper kein UTF-8-JSON; oder dieser Server kann es nicht, wie er eingerichtet ist: ein Profil oder Schalter braucht ein LLM und keins ist eingerichtet (ohne Angabe läuft `llm-free`), kein Repository, kein erzeugbarer Teil (D119, bis 2.26 ein 503) |
 | 429 | mehr als `RATE_LIMIT` Anfragen je Minute |
 | 502 | edu-sharing antwortet fehlerhaft |
-| 503 | auf diesem Server gerade nicht möglich: Archive noch nicht geladen, oder ein Profil oder Schalter im Aufruf braucht ein LLM und keins ist eingerichtet (ohne Angabe läuft `llm-free`) |
+| 503 | auf diesem Server gerade nicht möglich: Archive noch nicht geladen; ein späterer Versuch kann gelingen |
 
 In Skripten Fehler abfangen: `set -o pipefail` und `jq -e`, das mit Status 1 endet, wenn `.markdown` fehlt:
 

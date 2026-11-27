@@ -11,6 +11,64 @@ Der alte Dienst, den dieser ablöst, gehört nicht zum Repository; die Messungen
 umsteigen, fasst [docs/uebergabe](docs/uebergabe/README.md) für das Technik-Team zusammen, mit dem ausgefüllten
 [Service-Steckbrief](docs/uebergabe/steckbrief.md) für Team 6.
 
+*English:* see [English summary](#english-summary) below.
+
+## English summary
+
+The rest of this README is in German; this section gives the essentials for English-speaking operators and developers.
+
+**What it does.** The service writes a *compendium* on a topic for teachers and editors: a factual text whose every
+section cites its sources, drawn from local knowledge sources – Wikipedia and Klexikon as Kiwix ZIM archives, Wikidata
+and GND as local indexes, German school curricula from a MEM cache. Besides the compendium (part 1 world knowledge,
+part 2 curriculum links, part 3 an overview of an edu-sharing collection) it returns question–answer pairs, named
+entities with Wikidata and GND identifiers, and the knowledge texts of a topic. Input is a topic, plain text (a
+material or a collection described as text, own source texts) or a node of an edu-sharing repository. Five quality
+profiles trade speed for quality: `llm-free` (rules only, a few seconds, no cost) up to `best-coverage-generated`
+(written by an LLM through the b-api; the default profile with an LLM takes about 30 s and costs under one cent per
+compendium).
+
+**Quick start** (Docker; the ZIM updater downloads the archives of the profile, `standard` is about 19 GB):
+
+```bash
+git clone https://github.com/janschachtschabel/compendius-textgenerator-sc26.git && cd compendius-textgenerator-sc26
+cp .env.example .env          # runs unchanged and without an LLM
+docker compose up -d
+curl -sS http://127.0.0.1:9000/ready   # probes and metrics on the internal port
+curl -sS -X POST http://127.0.0.1:8000/api/v2/compendium -H 'Content-Type: application/json' \
+  -d '{"topic": "Photosynthese", "preset": "llm-free"}'
+```
+
+**Ports.** 8000 serves the public API (`/api/v2/…`, `/docs`, `/openapi.json`); 9000 serves `/health`, `/ready`,
+`/metrics` and the data status, never the public port. Kubernetes: Helm chart
+`oci://ghcr.io/janschachtschabel/charts/compendious-text-generator`, one version per release tag, the data updaters as
+nightly CronJobs.
+
+**LLM through the b-api** (optional, `LLM_ENABLED=true`):
+
+| Setting | Use |
+|---|---|
+| `B_API_KEY_SOURCE=delegation` | behind the b-api's proxy (`forwardDelegation`): the delegation token `bdt_…` of each request goes back unchanged with its LLM calls; never an `X-API-Key` of the request, never `B_API_KEY`. Default in the Helm chart |
+| `B_API_KEY_SOURCE=env` + `B_API_KEY` | without the b-api in front (Compose, local): the service's own key. Default |
+| `B_API_KEY_SOURCE=request` | the b-api's former way: the key it passed on, else `B_API_KEY` |
+| `B_API_ROUTE` | set: every LLM call goes to the b-api router with this route (proposal `deploy/b-api/route-kompendium.json`: gpt-6-luna, fallback gpt-5.6-luna); empty: `B_API_MODEL` (default `gpt-6-luna`) via `B_API_PROVIDER` (default `openai`) |
+
+A request that the b-api refuses, or that brings no token, runs without the LLM (rules) and says why.
+
+**Errors** are JSON with `detail` and `trace_id` (the same value as the response header `X-B3-TraceId` and the log
+lines). What this server cannot do as configured (no LLM, no repository) is a 422; 503 means "not yet" (archives
+still loading). Logs are JSON on stdout (`LOG_FORMAT=json`) with `service`, `trace_id` and `span_id`; B3 and W3C trace
+headers are read and passed on to the b-api and edu-sharing.
+
+**Main endpoints:** `POST /api/v2/compendium`, `POST /api/v2/qa`, `POST /api/v2/entities`, `POST /api/v2/knowledge`,
+`GET /api/v2/lehrplan/search`, `GET /api/v2/collections/{id}/overview`, `GET /api/v2/nodes/{id}` (a node as text
+input), `GET /api/v2/templates`. Every field is documented with examples in `/docs`.
+
+**Further reading (German):** [operations](docs/betrieb.md), [handover for the platform team](docs/uebergabe/README.md)
+with the [fact sheet](docs/uebergabe/steckbrief.md), [calls and parameters](docs/uebergabe/aufrufe.md),
+[configuration](docs/uebergabe/konfiguration.md), [guide for services](docs/uebergabe/leitfaden-dienste.md),
+[changelog](CHANGELOG.md). Development: `uv sync --all-extras`, `uv run pytest`, `uv run ruff check .`,
+`uv run mypy app scripts tests`.
+
 ## Aufbau des Dokuments
 
 Angefragte Teile ergeben **ein** Markdown, nicht drei: ein YAML-Vorspann, eine Überschrift
@@ -32,7 +90,7 @@ kompendium_version: 2 … parts: [world, curricula, collection]
 Reihenfolge der übrigen bleibt. Teil 3 beschreibt eine Sammlung: die aus `collection_id` oder, wenn das Feld leer ist,
 eine Sammlung des eingestellten Repositorys in `node_id` (D77). Ohne Sammlung enthält das Kompendium Teil 1 und 2, auch
 wenn `knowledge_collection_id` gesetzt ist (`parts_status` meldet Teil 3 als `unavailable`); `parts: ["collection"]`
-allein ist dann ein 422, mit einem Material in `node_id` ein 503. Der Vorspann nennt unter `parts`, was wirklich
+allein ist dann ein 422, mit einem Material in `node_id` ebenso (D119; bis 2.26 ein 503). Der Vorspann nennt unter `parts`, was wirklich
 drinsteht. `frontmatter_in_markdown: false`
 lässt den Vorspann weg und beginnt bei der Überschrift — die Angaben stehen dann weiter im
 Antwortfeld `frontmatter`. Sätze aus Modellwissen kennzeichnet nur das Markup; `model_knowledge_label: true` setzt
@@ -189,6 +247,10 @@ Abschnittsmarker von Teil 1.
 - Text-Input, Tracing und Helm-Chart (Release 2.26.0): Material, Sammlung mit ihrem Ort im Themenbaum und eigene
   Quellen als Text statt aus dem Repository (D114); Tracing im B3-Format mit OpenTelemetry (D115); ein Helm-Chart je
   Tag mit den Updatern als nächtliche CronJobs (D116).
+- Delegation und Route (Release 2.27.0): `B_API_KEY_SOURCE=delegation` reicht das Delegations-Token der b-api durch
+  und nie einen eigenen Schlüssel (D117); eine gesetzte `B_API_ROUTE` gilt vor dem Modell (D118); Lücken der
+  Konfiguration antworten 422, jede Fehlerantwort trägt `trace_id` (D119); NetworkPolicy im Chart standardmäßig aus
+  (D120); ein numpy/BLAS-Thread je Worker (D121, M93).
 
 ## Installation
 
@@ -460,7 +522,7 @@ liest der Dienst mit `EDU_SHARING_USER` und `EDU_SHARING_PASSWORD`, wenn sie ges
 WLO: Dann bekommen auch Sammlungen, die nicht öffentlich sind, ein Kompendium (D112). Ohne sie und aus jedem anderen
 Repository liest er ohne Zugangsdaten, also nur Öffentliches. Unbekannter oder nicht sichtbarer Knoten: 404, ebenso eine
 solche Sammlung als `collection_id` oder `knowledge_collection_id`; Repository nicht erreichbar: 502, weder
-`repository` noch ein konfiguriertes: 503. Die Beispiele in `/docs` nennen Knoten der WLO-Staging. In der CLI
+`repository` noch ein konfiguriertes: 422 (D119). Die Beispiele in `/docs` nennen Knoten der WLO-Staging. In der CLI
 heißen die Felder `compendium generate --node-id … [--repository …]`.
 
 **Gemessen (M21 bis M25):** An 31 echten Materialien der WLO-Produktion mit klarem Thema trifft der Titel als Thema
@@ -582,7 +644,7 @@ uv run compendium generate --collection-id 9e7ae956-e9df-430f-bace-f3db4b910013 
 Der Dienst arbeitet in fünf Profilen (`preset`, D41, D53, D69). Ohne Angabe gilt `PRESET_DEFAULT`, ausgeliefert
 `best-quality-generated`; ohne LLM läuft eine Anfrage ohne Profil mit `llm-free`, gleich was `PRESET_DEFAULT` sagt
 (D68). Jedes Profil außer `llm-free` braucht ein LLM (`LLM_ENABLED=true` und `B_API_KEY`); nennt eine Anfrage ohne LLM
-ein solches Profil, ist sie ein 503, der sagt, welcher Schalter ein LLM braucht. Das Template von Teil 1 wählt
+ein solches Profil, ist sie ein 422, der sagt, welcher Schalter ein LLM braucht (D119). Das Template von Teil 1 wählt
 `template_id`, sonst `TEMPLATE_DEFAULT`, ausgeliefert `sc26`. Ist die b-api nur gerade nicht erreichbar, laufen die
 Regeln, und `audit.llm` sagt warum. Die LLM-Schritte einer Anfrage teilen sich ein Token-Budget: 60.000 in `llm-free`
 und `balanced` (`LLM_MAX_TOKENS_PER_REQUEST`), 200.000 in den drei Profilen ab `best-quality` (`best-quality`,
@@ -688,7 +750,7 @@ Zeit, unlesbare Antwort, unbekannter Baustein), behalten ihre Regelzuordnung (`a
 Antwort fragt der Dienst zuvor einmal neu (V4, `asked_again`): In M48 verlor sie in vier von 27 Läufen einen Stapel
 von 50 Absätzen, und seit D70 bekommt die zweite Frage eine frische Antwort. Ist die b-api
 gerade nicht erreichbar, gilt `hybrid_light` ganz, und der Vorspann nennt `matcher_requested: llm`. Ohne
-konfiguriertes LLM ist die Anfrage ein 503. Bausteine mit Absätzen, die
+konfiguriertes LLM ist die Anfrage ein 422. Bausteine mit Absätzen, die
 das LLM zugeordnet hat, tragen den Status `ki-ausgewählt`. Gemessen am Goldstandard am 2026-09-23: macro-F1 0,66
 statt 0,43, rund 240 Tokens je Absatz mit 25 Absätzen je Aufruf und 700 Zeichen, im Median rund 39.000 je
 Kompendium. Seit 2026-09-24 sind es 50 Absätze je Aufruf mit 400 Zeichen (D36): In zwei Läufen auf denselben Absätzen
@@ -711,7 +773,7 @@ Themas, das darunter bleibt. Wer `matcher: llm` einzeln in `llm-free` oder `bala
 
 **Artikelwahl durch das LLM (`article_choice: llm`, D35).** Je Anfrage über `article_choice: llm` oder jedes Profil
 außer `llm-free`, also auch `balanced` (D53; bis dahin war `rule-based` die Vorgabe, D40). Nennt
-eine Anfrage das eine oder ein solches Profil ohne konfiguriertes LLM, ist sie ein 503; ohne Profil läuft sie dann
+eine Anfrage das eine oder ein solches Profil ohne konfiguriertes LLM, ist sie ein 422; ohne Profil läuft sie dann
 mit `llm-free` (D68). Die Regeln lösen jedes Thema zuerst selbst auf und
 halten fest, ob sie sich sicher sind (`topic_resolution.method` und `confident` im Vorspann). Unsicher sind sie bei
 einer Begriffsklärung, die das Fach nicht entscheidet, bei einem exakten Titel, dessen Text nichts vom Fach nennt,
@@ -1041,7 +1103,7 @@ Diese fünf liest `docker-compose.yml` selbst, nicht der Dienst — sie stehen d
 | Variable | Vorlage | Bedeutung |
 |---|---|---|
 | `TEMPLATE_DEFAULT` | `sc26` | Template, wenn die Anfrage keines nennt (`template_id` geht vor). Nennt es ein Template, das es nicht gibt, nimmt eine solche Anfrage `sc26`, und der Start warnt; ein eigenes Template dieses Namens gilt, sobald es gespeichert ist (D68) |
-| `PRESET_DEFAULT` | `best-quality-generated` | Profil einer Anfrage, die keins nennt (D53), solange ein LLM eingerichtet ist (`LLM_ENABLED` und `B_API_KEY`). Ohne LLM läuft eine solche Anfrage mit `llm-free`, gleich was hier steht (D68): Der Dienst antwortet immer mindestens mit den Regeln. Werte: `llm-free`, `balanced`, `best-quality`, `best-quality-generated` oder `best-coverage-generated` (D69). Es setzt `article_choice`, `matcher`, `extraction`, `generation` und `enrichment`; ein Profil oder Schalter der Anfrage geht vor. Nennt eine Anfrage selbst ein Profil außer `llm-free` oder einen Schalter, der ein LLM braucht, und ist keins eingerichtet, ist sie ein 503. Die lokale Zuordnung der Profile ist `hybrid_light` (Überschriften-Lexikon, BM25 und Zeichen-TF-IDF zusammen, dazu Model2Vec-Einbettungen, wenn `MODEL2VEC_PATH` gesetzt ist); `matcher` nimmt je Anfrage auch `bm25`, `char_tfidf` und `lexicon_only`, eine unbekannte Strategie ist ein 422. Ersetzt `MATCHER_DEFAULT` und `LLM_ARTICLE_CHOICE_DEFAULT`, `LLM_EXTRACTION_DEFAULT`, `LLM_GENERATION_DEFAULT` und `LLM_ENRICHMENT_DEFAULT`, die der Start nur noch als veraltet meldet |
+| `PRESET_DEFAULT` | `best-quality-generated` | Profil einer Anfrage, die keins nennt (D53), solange ein LLM eingerichtet ist (`LLM_ENABLED` und `B_API_KEY`). Ohne LLM läuft eine solche Anfrage mit `llm-free`, gleich was hier steht (D68): Der Dienst antwortet immer mindestens mit den Regeln. Werte: `llm-free`, `balanced`, `best-quality`, `best-quality-generated` oder `best-coverage-generated` (D69). Es setzt `article_choice`, `matcher`, `extraction`, `generation` und `enrichment`; ein Profil oder Schalter der Anfrage geht vor. Nennt eine Anfrage selbst ein Profil außer `llm-free` oder einen Schalter, der ein LLM braucht, und ist keins eingerichtet, ist sie ein 422 (D119). Die lokale Zuordnung der Profile ist `hybrid_light` (Überschriften-Lexikon, BM25 und Zeichen-TF-IDF zusammen, dazu Model2Vec-Einbettungen, wenn `MODEL2VEC_PATH` gesetzt ist); `matcher` nimmt je Anfrage auch `bm25`, `char_tfidf` und `lexicon_only`, eine unbekannte Strategie ist ein 422. Ersetzt `MATCHER_DEFAULT` und `LLM_ARTICLE_CHOICE_DEFAULT`, `LLM_EXTRACTION_DEFAULT`, `LLM_GENERATION_DEFAULT` und `LLM_ENRICHMENT_DEFAULT`, die der Start nur noch als veraltet meldet |
 | `POLICY_CONFIDENT_SCORE` | `0.65` | Ab dieser fusionierten Trefferstärke gilt ein Ranker-Treffer als Beleg; darunter greift der Standardbaustein des Templates. Mit Glättung 0,5 auf `eval/gold` gemessen: 0,45 → 0,65 hebt macro-F1 von 0,430 auf 0,447 und senkt falsch gedruckte Absätze um ein Drittel |
 | `POLICY_SECTION_SMOOTHING` | `0.5` | Anteil des Abschnittsmittels an jedem Score — Absätze unter einer Überschrift stützen sich gegenseitig; `0` schaltet es ab |
 | `FACETS_LEVEL` | `minimal` | Wie viele Facetten das Frontmatter trägt: `minimal` oder `full` |
@@ -1105,7 +1167,7 @@ nach `LEHRPLAN_HARVEST_MAX_AGE` angestoßen — er dauert rund 25 Minuten und st
 ### Sammlungen (Teil 3) und Wissens-Sammlung
 
 edu-sharing-Repository, anonym oder mit Basic-Auth; leere Basis-URL schaltet Teil 3 ab (der Endpunkt
-antwortet dann 503). Der Cache liegt in `STATE_DIR/wlo_cache.db`,
+antwortet dann 422, D119). Der Cache liegt in `STATE_DIR/wlo_cache.db`,
 mit `WLO_CACHE_PATH` an einem eigenen Pfad je Pod (D109). Die Wissens-Sammlung nimmt jedes Material,
 gleich unter welcher Lizenz (D70).
 
@@ -1126,12 +1188,30 @@ gleich unter welcher Lizenz (D70).
 
 ### LLM-Schicht über die b-api
 
-Optional und standardmäßig aus. Ohne `LLM_ENABLED=true` **und** einen `B_API_KEY` (oder `B_API_KEY_SOURCE=request`)
-läuft eine Anfrage ohne Profil mit `llm-free` (D68); nennt sie ein anderes Profil oder einen Schalter, der ein LLM
-braucht, ist sie ein 503. Ist die b-api nur gerade nicht erreichbar, laufen die Regeln, und das Frontmatter nennt die
+Optional und standardmäßig aus. Ohne `LLM_ENABLED=true` **und** einen `B_API_KEY` (oder `B_API_KEY_SOURCE=request`
+bzw. `delegation`) läuft eine Anfrage ohne Profil mit `llm-free` (D68); nennt sie ein anderes Profil oder einen
+Schalter, der ein LLM braucht, ist sie ein 422 (D119, bis 2.26 ein 503): eine Lücke dieses Servers, die kein neuer
+Versuch behebt. Ist die b-api nur gerade nicht erreichbar, laufen die Regeln, und das Frontmatter nennt die
 angefragten Schalter (`extraction_requested`, `generation_requested`).
 
-**Der Schlüssel der Anfrage (D105).** Hinter dem Proxy der b-api (`/api/v1/proxy/<dienst>`) reicht die b-api den
+**Route oder Modell (D118).** Steht `B_API_ROUTE` drin, geht jeder LLM-Aufruf an den Router der b-api
+(`/api/v1/llm/router/chat/completions`) mit der Route im Feld `model`, gleich was `B_API_PROVIDER` sagt; `B_API_MODEL`
+nennt dann die Parameterfamilie, die der Dienst schickt. Ohne Route geht `B_API_MODEL` an
+`/api/v1/llm/<B_API_PROVIDER>/…`. Parallelität, Frist und Modellprüfung folgen dem gerufenen Endpunkt. Den Vorschlag
+für die Route `kompendium` (gpt-6-luna, Reserve gpt-5.6-luna) enthält `deploy/b-api/route-kompendium.json`.
+
+**Das Delegations-Token (D117).** Seit dem 10.11.2026 gibt die b-api einem Dienst hinter ihrem Proxy
+(`/api/v1/proxy/<dienst>`, Eintrag mit `forwardDelegation`) nicht mehr den Schlüssel ihres Aufrufers, sondern ein
+Delegations-Token `bdt_…` mit der eingefrorenen Person, als `Authorization: Bearer` oder roh im Header, den der
+Proxy-Eintrag als `delegationHeader` nennt. Mit `B_API_KEY_SOURCE=delegation` nimmt der Dienst dieses Token (aus
+`Authorization` oder aus dem Header in `B_API_DELEGATION_HEADER`) und schickt es mit jedem LLM-Aufruf der Anfrage
+unverändert zurück, genau einen Header, nur an die b-api; nie ein `X-API-Key` der Anfrage und nie `B_API_KEY`, auch wenn
+er gesetzt ist (der Start warnt dann). Eine Anfrage ohne Token läuft ohne LLM nach den Regeln, und die Antwort nennt
+den Grund (`forwardDelegation` im Proxy-Eintrag prüfen). Das Token gilt nur während der Anfrage; Tokens bis 8 KiB.
+Die Vorgabe im Helm-Chart ist `delegation`; in Compose und `.env.example` bleibt `env`, der Betrieb mit eigenem
+`B_API_KEY` ohne b-api davor.
+
+**Der Schlüssel der Anfrage (D105, der frühere Weg der b-api).** Hinter dem Proxy der b-api (`/api/v1/proxy/<dienst>`) reicht die b-api den
 Schlüssel ihres Aufrufers an den Dienst weiter: WLO setzt einen Schlüssel für angemeldete Nutzer und einen für Gäste,
 die b-api bucht jeden LLM-Aufruf auf den Schlüssel, mit dem er kommt, und setzt dessen Limits. Mit
 `B_API_KEY_SOURCE=request` nimmt der Dienst diesen Schlüssel aus `Authorization` (nur ein `Bearer`-Token; ein anderes
@@ -1196,12 +1276,12 @@ Dienstes trifft: Sie hält nur die Aufrufe mit ihm zurück. Den Grund nennt `/he
 |---|---|
 | `GET /metrics` | Prometheus-Metriken (siehe „Überwachung“); optional nur mit `METRICS_TOKEN`; am internen Port (`INTERNAL_PORT`) |
 | Alle Antworten | tragen `X-Request-ID` (die des Aufrufers, davon nur Buchstaben, Ziffern und `._:@+/=-`, höchstens 64 Zeichen; sonst eine neue); jede Logzeile der Anfrage nennt sie, auch die Zeile, die der Dienst je Anfrage mit Status und Dauer schreibt. Der Dienst liest B3 (`x-b3-traceid`, `x-b3-spanid`, `x-b3-sampled`, `x-b3-flags`, `b3`) und W3C (`traceparent`, `tracestate`), B3 geht vor; ohne Spur legt er eine an. An die b-api und an edu-sharing gehen `X-B3-TraceId`, `X-B3-SpanId`, `X-B3-Sampled` und `traceparent` mit seinem Span, `x-client-trace-id` unverändert und `X-Request-ID`; die Antwort nennt die Spur in `X-B3-TraceId`. Ein Wert mit Zeichen, die keine Trace-ID hat, oder über 256 Zeichen (bei `tracestate` 512) bleibt weg (D108, D115). Im JSON-Format nennt jede Zeile der Anfrage `trace_id` (die B3-Spur, wie der Aufrufer sie schickte), `span_id` und gegebenenfalls `client_trace_id`; ein unerwarteter Fehler antwortet mit 500, `detail` und `request_id` und steht einmal mit seiner Ursache im Log |
-| Alle Fehlerantworten | nennen den Grund in `detail`: als deutschen Text; bei einer 422 der Prüfung als Liste mit Stelle (`loc`), Art (`type`) und Grund (`msg`) je Wert, ohne den Wert selbst — ein Körper, der kein lesbares JSON ist (abgeschnitten, kein UTF-8, zu tief verschachtelt), als `json_invalid` mit dem Grund in `ctx.error`; ein `topic` (und `q` der Lehrplansuche) nur aus Leerraum ist ein 422; bei der 404 eines Themas, das die Archive nicht haben, als Objekt mit `message`, der Auflösung samt Alternativen und bei einem Material `node_article`. `/docs` nennt je Endpunkt die möglichen Fehler |
+| Alle Fehlerantworten | nennen den Grund in `detail`: als deutschen Text; bei einer 422 der Prüfung als Liste mit Stelle (`loc`), Art (`type`) und Grund (`msg`) je Wert, ohne den Wert selbst — ein Körper, der kein lesbares JSON ist (abgeschnitten, kein UTF-8, zu tief verschachtelt), als `json_invalid` mit dem Grund in `ctx.error`; ein `topic` (und `q` der Lehrplansuche) nur aus Leerraum ist ein 422; bei der 404 eines Themas, das die Archive nicht haben, als Objekt mit `message`, der Auflösung samt Alternativen und bei einem Material `node_article`. Jede Fehlerantwort trägt dazu `trace_id`, denselben Wert wie der Header `X-B3-TraceId` und die Logzeilen der Anfrage (D119). 503 heißt „gerade nicht“ (Archive laden noch), eine Lücke der Konfiguration (kein LLM, kein Repository, kein erzeugbarer Teil) ist ein 422. `/docs` nennt je Endpunkt die möglichen Fehler |
 | `GET /ui/` (mit `UI_ENABLED`) | Die Prüfansicht im Browser (siehe „Prüfansicht“); `GET /ui/options.json` liefert ihr Profile, Schalter, Grenzen und Beispiele aus den Modellen der Endpunkte. Ohne `UI_ENABLED`: 404 |
 | `GET /health`, `GET /ready` | Prozess lebt (mit LLM-Status unter `components.llm`); Pflichtarchive vorhanden (sonst 503); am internen Port (`INTERNAL_PORT`) |
-| `POST /api/v2/compendium` | Kompendium zu `topic`, `collection_id` oder `node_id` (ein Material oder eine Sammlung eines Repositorys, dazu `repository`; siehe „Knoten als Eingang“); `parts` wählt `world`, `curricula`, `collection` (ohne `world` entfallen Teil 1, seine Quellen, das Matching und die Wissens-Sammlung; `extraction`, `generation` und `matcher` betreffen nur Teil 1, ohne ihn ist das Kompendium regelbasiert und `audit.matcher` leer); `subject`, `knowledge_collection_id` mit `knowledge_depth` und `knowledge_fulltext` (siehe „Sammlungen“); `preset` wählt ein Profil (`llm-free`, `balanced`, `best-quality`, `best-quality-generated`, `best-coverage-generated`) und setzt die Schalter und die Ziellänge, die die Anfrage offen lässt; `target_length` die Ziellänge von Teil 1 (Vorgabe des Profils, in allen 30.000 Zeichen, D70); `extraction` wählt `rule-based` oder `llm`, `generation` `rule-based`, `llm-fast` oder `llm`, `enrichment` `sources-only`, `model-knowledge` oder `model-knowledge-full`, `curriculum_check` `rule-based` oder `llm` (prüft die Lehrplanelemente von Teil 2, D58); das frühere Feld `mode`: 422; `matcher: llm` lässt das LLM die Absätze zuordnen (siehe LLM-Schicht); unbekannte Strategie in `matcher`: 422; nur `collection` ohne `collection_id`: 422 (mit ihr braucht Teil 3 keinen Artikel in den Archiven); kein angefragter Teil erzeugbar (etwa Teil 3 ohne `EDU_SHARING_BASE_URL`): 503; `template_id` wählt ein Template (Standard aus den Einstellungen), `max_articles` begrenzt den Korpus (Standard `CORPUS_MAX_ARTICLES`, Thema und Zwilling sind immer dabei), `empty_slot_policy` und `facets_visible` überschreiben Template bzw. `FACETS_VISIBLE`, `language` kennt heute nur `de` (sonst 422); zur teilweisen Neuerzeugung mit `existing_markdown` und `regenerate_sections` siehe unten; `frontmatter_in_markdown: false` lässt den YAML-Vorspann im Markdown weg und beginnt bei der Überschrift — dieselben Angaben stehen weiter im Feld `frontmatter` |
+| `POST /api/v2/compendium` | Kompendium zu `topic`, `collection_id` oder `node_id` (ein Material oder eine Sammlung eines Repositorys, dazu `repository`; siehe „Knoten als Eingang“); `parts` wählt `world`, `curricula`, `collection` (ohne `world` entfallen Teil 1, seine Quellen, das Matching und die Wissens-Sammlung; `extraction`, `generation` und `matcher` betreffen nur Teil 1, ohne ihn ist das Kompendium regelbasiert und `audit.matcher` leer); `subject`, `knowledge_collection_id` mit `knowledge_depth` und `knowledge_fulltext` (siehe „Sammlungen“); `preset` wählt ein Profil (`llm-free`, `balanced`, `best-quality`, `best-quality-generated`, `best-coverage-generated`) und setzt die Schalter und die Ziellänge, die die Anfrage offen lässt; `target_length` die Ziellänge von Teil 1 (Vorgabe des Profils, in allen 30.000 Zeichen, D70); `extraction` wählt `rule-based` oder `llm`, `generation` `rule-based`, `llm-fast` oder `llm`, `enrichment` `sources-only`, `model-knowledge` oder `model-knowledge-full`, `curriculum_check` `rule-based` oder `llm` (prüft die Lehrplanelemente von Teil 2, D58); das frühere Feld `mode`: 422; `matcher: llm` lässt das LLM die Absätze zuordnen (siehe LLM-Schicht); unbekannte Strategie in `matcher`: 422; nur `collection` ohne `collection_id`: 422 (mit ihr braucht Teil 3 keinen Artikel in den Archiven); kein angefragter Teil erzeugbar (etwa Teil 3 ohne `EDU_SHARING_BASE_URL`): 422 (D119); `template_id` wählt ein Template (Standard aus den Einstellungen), `max_articles` begrenzt den Korpus (Standard `CORPUS_MAX_ARTICLES`, Thema und Zwilling sind immer dabei), `empty_slot_policy` und `facets_visible` überschreiben Template bzw. `FACETS_VISIBLE`, `language` kennt heute nur `de` (sonst 422); zur teilweisen Neuerzeugung mit `existing_markdown` und `regenerate_sections` siehe unten; `frontmatter_in_markdown: false` lässt den YAML-Vorspann im Markdown weg und beginnt bei der Überschrift — dieselben Angaben stehen weiter im Feld `frontmatter` |
 | `POST /api/v2/knowledge` | Wissenstexte zu `topic`, `node_id` oder beidem (mit `repository` und `subject`, siehe „Knoten als Eingang“), ohne Template und Synthese: die Artikel des Korpus mit ihren Abschnitten und ihrer Herkunft (`origin`). `archives` fragt gezielt einzelne Archive (unbekannte ID: 404), `max_articles` begrenzt die zusätzlichen Artikel (Thema und Zwilling sind immer dabei), `max_chars` deckelt den Text über alle Artikel und setzt `truncated`; Thema nicht gefunden: 404 mit `resolution` |
-| `POST /api/v2/entities` | Entitäten in einem Text (`text`, oder Titel, Beschreibung und Schlagwörter von `node_id`; die Antwort gibt den gelesenen Text unter `text` zurück, einen gesendeten nur, wenn das Lesen in einer Schreibweise ihn verändert hat). `methods` wählt `ner` (spaCy-Modell, braucht keine Archive), `dictionary` (Begriffe, die einen Artikel haben) und `llm` (das LLM nennt die Entitäten mit ihrem Artikeltitel); ohne Angabe nimmt das Profil (`preset`, D62) `ner` und `dictionary` in `llm-free`, `llm` in den anderen. `link_check: llm` lässt das LLM jede Verknüpfung prüfen, nur Note 2 bleibt. Die Antwort nennt unter `methods`, welche Wege wirklich liefen, je Entität `source`, `kind`, `linked` und den Artikel mit seinem Lead, und unter `llm`, was das LLM tat und kostete. `link: false` lässt das Nachschlagen weg, `archives` grenzt ein (unbekannte ID: 404); kann kein Weg laufen: 503, die nennt, was den versuchten Wegen fehlt (spaCy-Modell, Archive), ebenso `llm` ohne konfiguriertes LLM; ist die b-api gerade nicht erreichbar, übernehmen `ner` und `dictionary`, und `note` sagt warum. Steht hinter einem Begriff des Wörterbuchs oder des LLM nur eine Begriffsklärungsseite oder gar kein Artikel, entfällt er: diese Wege versprechen Begriffe **mit** Artikel. Das gilt nicht für `ner` und nicht bei `link: false` — dort sagt `note`, dass ungeprüft geliefert wurde. `max_entities` greift vor dieser Prüfung, es können also weniger zurückkommen. `dictionary` schlägt je Text höchstens 4.000 verschiedene Begriffe nach, rund 25.000 Zeichen Fließtext; wo es aufhörte, sagt `note` (gemessen: ein Begriff kostet im Wikipedia-Archiv 1,1 bis 1,5 ms). Jeder mit Wikipedia verknüpfte Artikel trägt `ids` (D43), nur aus lokalen Daten: GND, Art des Datensatzes und VIAF aus seinem Normdaten-Block, die Wikidata-Nummer aus dem Index (siehe „Entitäten und Kennungen“), die DBpedia-URI aus dem Titel gebildet; unter `same_as` alle als URIs |
+| `POST /api/v2/entities` | Entitäten in einem Text (`text`, oder Titel, Beschreibung und Schlagwörter von `node_id`; die Antwort gibt den gelesenen Text unter `text` zurück, einen gesendeten nur, wenn das Lesen in einer Schreibweise ihn verändert hat). `methods` wählt `ner` (spaCy-Modell, braucht keine Archive), `dictionary` (Begriffe, die einen Artikel haben) und `llm` (das LLM nennt die Entitäten mit ihrem Artikeltitel); ohne Angabe nimmt das Profil (`preset`, D62) `ner` und `dictionary` in `llm-free`, `llm` in den anderen. `link_check: llm` lässt das LLM jede Verknüpfung prüfen, nur Note 2 bleibt. Die Antwort nennt unter `methods`, welche Wege wirklich liefen, je Entität `source`, `kind`, `linked` und den Artikel mit seinem Lead, und unter `llm`, was das LLM tat und kostete. `link: false` lässt das Nachschlagen weg, `archives` grenzt ein (unbekannte ID: 404); kann kein Weg laufen: 503, die nennt, was den versuchten Wegen fehlt (spaCy-Modell, Archive); `llm` ohne konfiguriertes LLM: 422 (D119); ist die b-api gerade nicht erreichbar, übernehmen `ner` und `dictionary`, und `note` sagt warum. Steht hinter einem Begriff des Wörterbuchs oder des LLM nur eine Begriffsklärungsseite oder gar kein Artikel, entfällt er: diese Wege versprechen Begriffe **mit** Artikel. Das gilt nicht für `ner` und nicht bei `link: false` — dort sagt `note`, dass ungeprüft geliefert wurde. `max_entities` greift vor dieser Prüfung, es können also weniger zurückkommen. `dictionary` schlägt je Text höchstens 4.000 verschiedene Begriffe nach, rund 25.000 Zeichen Fließtext; wo es aufhörte, sagt `note` (gemessen: ein Begriff kostet im Wikipedia-Archiv 1,1 bis 1,5 ms). Jeder mit Wikipedia verknüpfte Artikel trägt `ids` (D43), nur aus lokalen Daten: GND, Art des Datensatzes und VIAF aus seinem Normdaten-Block, die Wikidata-Nummer aus dem Index (siehe „Entitäten und Kennungen“), die DBpedia-URI aus dem Titel gebildet; unter `same_as` alle als URIs |
 | `POST /api/v2/qa` | Frage-Antwort-Paare zu `text`, `topic` oder `node_id` (`text` geht nur allein, sonst 422; `subject` und `article_choice` gelten nur mit `topic` oder `node_id`). **`text`** ist der Text, aus dem die Paare gemacht werden — etwa das Markdown eines Kompendiums, das du schon hast; ein solches Markdown wird wie ein Kompendium gelesen - die Prosa seiner Bausteine, Glossar und Akteure als Füller, ohne die Quellen (D60) und ohne die Sätze, die es als Modellwissen oder Schlussfolgerung kennzeichnet: sie sind nicht belegt. **`topic`** erzeugt erst Teil 1 des Kompendiums zu diesem Thema und fragt dessen Bausteine, sein Glossar und seine Akteure ab; beide Schritte also in einem Aufruf, zum Preis einer Erzeugung (404 mit `resolution`, wenn es das Thema nicht gibt, 503 wenn Teil 1 nicht erzeugbar ist). Ein `text` oder `topic` nur aus Leerraum ist ein 422, ein `text` ohne Fließtext, aus dem sich Fragen bilden ließen (nur Überschriften, Listen oder Quellen), ein 404. Dieser Teil 1 entsteht immer ohne LLM, wie im Profil `llm-free` (D55): schnell, kostenlos und dieselbe Wissensbasis, welches Verfahren auch fragt; `article_choice: llm` lässt ausdrücklich das LLM den Artikel wählen. Nur bei **`node_id`** wählt in den Profilen mit LLM das LLM den Artikel eines Materials, weil die Regeln ihn nur in etwa jedem zweiten Fall finden (D47). `preset` wählt das Verfahren der Paare, auch zu einem `text`; `method` geht ihm vor: `rule-based` (`llm-free`, `balanced`) fragt aus dem spaCy-Parse jedes Satzes nach Zeit, Ort, Person oder Sache, nach Präpositionalobjekten, Anzahlen, Gründen und Definitionen, dazu nach den Begriffen des Glossars und den Akteuren; die Arten wechseln sich ab, jeder Satz kommt einmal dran; gibt der Text zu wenig her, füllen Glossar und Akteure auf, bevor ein Satz zweimal gefragt wird (D60), und die Antwort ist der ganze Satz, nichts wird erfunden (`app/synthesis/qa_rules.py`; ohne spaCy-Modell bleiben nur vier Fragevorlagen). `llm` (`best-quality`, `best-quality-generated`) lässt die b-api schreiben; Teil 1 und die Paare teilen sich ein Token- und ein Zeitbudget, das des Profils (`LLM_MAX_TOKENS_PER_REQUEST`, in den `best-quality`-Profilen `LLM_MAX_TOKENS_PER_REQUEST_BEST_QUALITY`) und `REQUEST_TIMEOUT_S`. Fehlen Budget, Zeit oder eine verwertbare Antwort oder ist die b-api gerade nicht erreichbar, fällt `llm` auf `rule-based` zurück und `note` sagt warum; `llm_tokens` nennt, was das LLM gekostet hat (Prompt-, Antwort- und Gesamttokens und Aufrufe von Teil 1 und den Paaren zusammen, wie `audit.llm_tokens` eines Kompendiums; `null` ohne Aufruf); `llm` ohne konfiguriertes LLM ist ein 503, ebenso ein Knoten, dessen Artikel das LLM wählen soll. Die Stufen `models` und `parse-based` gibt es seit D57 nicht mehr: nach ihnen zu fragen ist ein 422. `count` ist eine Obergrenze: Hält der Text weniger Fragen, als verlangt, sagt `note`, wie viele es sind; `max_answer_length` kürzt die Antworten. Auf sechs Themen mit je 20 verlangten Paaren lieferten die Regeln 95 Paare in 0,3 s je Text, nach zwei Gutachtern seit D60 58 davon mangelfrei (M34; vorher 48 von 96, M30), das LLM 120, 99 mangelfrei (M30). `/docs` hat Beispiele von der kürzesten Anfrage über ein Thema je Profil, einen eigenen Text, einen Knoten und ein einzeln gewähltes Verfahren bis zu einer mit allen Feldern |
 | `GET /api/v2/nodes/{node_id}` | Ein Material oder eine Sammlung eines Repositorys, wie der Dienst es liest (D45): Titel, Beschreibung, Schlagwörter, Fächer, Bildungsstufen, Adresse und Repository, dazu das abgeleitete `topic` (bei einer Sammlung ihr Titel, bei einem Titel ohne Gegenstand wie „Grundlagen“ die nächste Sammlung darüber, die einen nennt, sonst ihr Fach, M71; bei einem Material der Artikel, den die Regeln finden, und `node_article`), `topic_subjects` und die Kontextwörter `context`; `repository` wie bei `node_id` (nicht erlaubt: 422, unbekannter Knoten: 404, Repository nicht erreichbar: 502); ein anderer Parameter ist ein 422, das ihn nennt |
 | `GET /api/v2/collections/{id}/overview` | Teil 3 für eine Sammlung (404 unbekannt oder nicht sichtbar, 502 Repository nicht erreichbar); hält sich an `REQUEST_TIMEOUT_S`, danach `summary.incomplete` und ein Hinweis im Text, vor der ersten Seite der Inhalte 502; den Hinweis mit Grund gibt es auch, wenn eine Liste mehr als 20.000 Materialien hat, das Repository eine Seite doppelt liefert oder eine Untersammlung nicht lesbar ist; `summary.incomplete_reasons` nennt die Gründe |

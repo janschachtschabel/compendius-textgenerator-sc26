@@ -1,6 +1,6 @@
 # Antworten für das IT-Team
 
-[Übergabe](README.md) · Stand 04.11.2026 · Release 2.26.0 (Stand bis D116)
+[Übergabe](README.md) · Stand 27.11.2026 · Release 2.27.0 (Stand bis D121)
 
 Team 6 hat in „Übergaben an den Maschinenraum“ festgelegt, was ein Dienst erfüllen und bei der Übergabe mitbringen muss,
 und in „B-API: Authentifizierung über den durchgereichten Authorization-Header“, wie ein Dienst hinter dem Proxy der
@@ -50,15 +50,15 @@ lokalen Daten aktuell halten.
 
 | Frage | Antwort |
 |---|---|
-| Wer authentifiziert? | Die b-api. Der Dienst prüft den Schlüssel nicht selbst und darf darum nur über die b-api erreichbar sein (NetworkPolicy oder internes Ingress) |
-| Einstellungen | `LLM_ENABLED=true`, `B_API_KEY_SOURCE=request`, `API_KEYS` leer, `RATE_LIMIT=0` (die b-api begrenzt je Schlüssel, D104) |
+| Wer authentifiziert? | Die b-api. Sie gibt dem Dienst seit dem 10.11.2026 statt des Schlüssels ein Delegations-Token `bdt_…` mit der Person des Aufrufers (Leitfaden 2.2). Der Dienst prüft es nicht selbst und darf darum nur über die b-api erreichbar sein (NetworkPolicy oder internes Ingress) |
+| Einstellungen | `LLM_ENABLED=true`, `B_API_KEY_SOURCE=delegation` (D117), `B_API_KEY` leer, `API_KEYS` leer, `RATE_LIMIT=0` (die b-api begrenzt je Schlüssel, D104); `B_API_DELEGATION_HEADER` nur, wenn der Proxy-Eintrag einen `delegationHeader` nennt |
 | Braucht der Dienst den virtuellen Schlüssel? | Ja, ab dem Profil `balanced` ruft er selbst ein LLM. Ohne Profil im Aufruf gilt `PRESET_DEFAULT` |
-| Welche Rechte braucht der Schlüssel? | Der Schlüssel der Aufrufer: LLM-Aufrufe an `/api/v1/llm/openai/chat/completions`, mit Routing an `/api/v1/llm/router/…`. `B_API_KEY` zusätzlich `/api/v1/llm/openai/models` für die Modellprüfung. Keine Routenverwaltung (`LLM_ROUTE_MANAGE`), kein Admin |
-| Welche Modelle und Routen? | Vorgabe ohne Routing: Provider `openai` mit `gpt-6-luna` (`B_API_PROVIDER=openai`, `B_API_MODEL`). Eine Route legt ein Administrator der b-api an, global, denn eine Route eines einzelnen Schlüssels sehen die Schlüssel der Aufrufer nicht; Vorschlag: Route `kompendium` mit `gpt-6-luna`, Reserve `gpt-5.6-luna`, im Notfall `qwen3.6-35b-a3b` und `qwen3.8-27b` bei der GWDG ([`deploy/b-api/route-kompendium.json`](../../deploy/b-api/route-kompendium.json); Stufen 2 und 3 vorher proben, [Leitfaden 2.1](leitfaden/02-1-llm-routing.md)). Dann `B_API_PROVIDER=router` und `B_API_ROUTE` setzen (D97) |
-| Was am Proxy-Dienst einstellen? | Eintrag `compendious-text-generator` mit `baseUrl` auf Port 8000 des Dienstes, „API-Key des Aufrufers weiterreichen“ (`forwardApiKey`) an, Timeout mindestens 330 s |
+| Welche Rechte braucht der Schlüssel? | Der Schlüssel der Aufrufer: das Recht des Dienstes und LLM-Aufrufe an `/api/v1/llm/openai/chat/completions`, mit einer Route an `/api/v1/llm/router/…`; das Token trägt nur diese Rechte, begrenzt auf die Scopes (`llm`). Keine Routenverwaltung (`LLM_ROUTE_MANAGE`), kein Admin |
+| Welche Modelle und Routen? | Vorgabe ohne Routing: Provider `openai` mit `gpt-6-luna` (`B_API_PROVIDER=openai`, `B_API_MODEL`). Eine Route legt ein Administrator der b-api an, global, denn eine Route eines einzelnen Schlüssels sehen die Schlüssel der Aufrufer nicht; Vorschlag: Route `kompendium` mit `gpt-6-luna`, Reserve `gpt-5.6-luna`, ([`deploy/b-api/route-kompendium.json`](../../deploy/b-api/route-kompendium.json); die Qwen-Stufen sind gestrichen, weil der Dienst GPT-Parameter schickt, [Leitfaden 2.1](leitfaden/02-1-llm-routing.md)). Dann `B_API_ROUTE=kompendium` setzen: Eine gesetzte Route gilt, gleich welcher `B_API_PROVIDER` (D118) |
+| Was am Proxy-Dienst einstellen? | Eintrag `compendious-text-generator` mit `baseUrl` auf Port 8000 des Dienstes, `forwardDelegation: true` mit `delegationScopes: llm` (`forwardApiKey` entfällt), `allowedRequestHeaders` `X-B3-TraceId`, `X-B3-SpanId`, `X-B3-ParentSpanId`, `X-B3-Sampled`, `b3`, `traceparent`, `tracestate`, `x-client-trace-id`, `allowedResponseHeaders` `X-B3-TraceId`, `openApiPath` `/openapi.json`, Antwortzeit mindestens 330 s |
 | Was passiert bei einem erreichten Limit? | Die b-api lehnt ab (401, 402, 403, ein 429 auch nach den möglichen Versuchen; ebenso eine Route, die für den Schlüssel nicht aktiv ist (400) oder die die b-api aussetzt: ein Modell ohne Preis, Modelle ohne Chat, kein Deployment mehr (503)). Der Rest dieser Anfrage läuft ohne LLM nach den Regeln (`llm-free`), die Antwort nennt den Grund (bei einer Route
 `b-api route '…' holds back this request` statt `refused the key`), das Log sagt es einmal je Anfrage als WARNING `b-api refused the key of this request`. Andere Anfragen behalten das LLM (D106) |
-| Braucht es `B_API_KEY`? | Nur für Aufrufe ohne Schlüssel (Direktaufrufe im Cluster, Prüfungen). Ohne ihn laufen solche Anfragen nach den Regeln. Die Modellprüfung beim Start und in `/health` fragt nur mit `B_API_KEY`. Lehnt die b-api `B_API_KEY` ab oder setzt sie seine Route aus, laufen die Anfragen ohne eigenen Schlüssel ohne LLM, bei einer Ablehnung zehn Minuten; Anfragen mit eigenem Schlüssel behalten es |
+| Braucht es `B_API_KEY`? | Nein. Mit `delegation` geht nie ein eigener Schlüssel hinaus, auch wenn er gesetzt ist (der Start warnt dann); eine Anfrage ohne Token läuft nach den Regeln und nennt den Grund. Eine Modellprüfung beim Start gibt es dann nicht, `/health` meldet das LLM als verfügbar, solange keine Anfrage eine Ablehnung bekam. Nur der frühere Modus `request` nimmt `B_API_KEY` für Anfragen ohne Schlüssel |
 
 ### Variante B: ohne b-api (Ausnahme)
 
@@ -72,15 +72,16 @@ lokalen Daten aktuell halten.
 
 ### Beide Varianten in einem Dienst
 
-Ja, ohne Code-Änderung: `B_API_KEY_SOURCE=request` nimmt den Schlüssel der Anfrage, wenn sie einen bringt, sonst
-`B_API_KEY` aus der Umgebung (D105). Mit `API_KEYS` bleibt `X-API-Key` der Schlüssel des Dienstes, und nur
-`Authorization` bringt einen der b-api.
+Ja, ohne Code-Änderung, über die Einstellung: `delegation` hinter der b-api (Helm-Chart), `env` ohne b-api davor
+(Compose, lokal). Der frühere Modus `request` nimmt den Schlüssel der Anfrage, wenn sie einen bringt, sonst `B_API_KEY`
+aus der Umgebung (D105). Mit `API_KEYS` bleibt `X-API-Key` der Schlüssel des Dienstes, und nur `Authorization` bringt
+einen der b-api.
 
-### Die Regeln für den durchgereichten Schlüssel
+### Die Regeln für das durchgereichte Token (früher: den Schlüssel)
 
 | Regel der b-api | Wie der Dienst sie erfüllt |
 |---|---|
-| Header lesen: `Authorization` bevorzugt, sonst `X-API-KEY` | So, mit `API_KEYS` nur `Authorization`; aus `Authorization` nur ein `Bearer`-Token, ein anderes Schema (etwa `Basic` eines vorgeschalteten Proxys) bleibt beim Dienst. Ein Wert unter 16 Zeichen ist kein Schlüssel (401) |
+| Header lesen: `Authorization` (oder der `delegationHeader`); `X-API-KEY` kommt über den Proxy nicht an | Mit `delegation` nur `Authorization: Bearer …` oder `B_API_DELEGATION_HEADER`, nie `X-API-Key`; Tokens bis 8 KiB. Mit `request` `Authorization`, sonst `X-API-Key`, mit `API_KEYS` nur `Authorization`; aus `Authorization` nur ein `Bearer`-Token, ein anderes Schema (etwa `Basic` eines vorgeschalteten Proxys) bleibt beim Dienst. Ein Wert unter 16 Zeichen ist kein Schlüssel (401) |
 | Unverändert zurückgeben, genau ein Header | Der Wert geht wörtlich mit jedem LLM-Aufruf der Anfrage zurück, in dem Header, in dem er kam, und nur in diesem |
 | Nur pro Anfrage, nicht speichern | Der Schlüssel liegt in einer Kontextvariablen der Anfrage, die die Threads ihrer LLM-Schritte erben; kein Cache, keine Datenbank, kein gemeinsames Objekt. Der HTTP-Client hält keine Cookies |
 | Nie loggen | Kein Log und keine Fehlermeldung enthält ihn, Fehlermeldungen schwärzen ihn; das Access-Log von uvicorn ist aus, die eigene Zeile je Anfrage nennt keine Header |
@@ -90,7 +91,7 @@ Ja, ohne Code-Änderung: `B_API_KEY_SOURCE=request` nimmt den Schlüssel der Anf
 | Routenverwaltung nur in Verwaltungs-Schlüsseln | Der Dienst verwaltet keine Routen; sein Schlüssel und die der Aufrufer brauchen `LLM_ROUTE_MANAGE` nicht |
 | Gast-Schlüssel eng begrenzen | Sache der b-api; der Dienst behandelt beide Schlüssel gleich und fällt bei erreichtem Limit auf die Regeln zurück |
 
-Lokal prüfen lässt sich das mit `B_API_KEY_SOURCE=request` und einem eigenen Schlüssel im Header gegen Port 8000 (mit der Vorgabe `env` nähme der Dienst `B_API_KEY` und ließe den Header liegen):
+Lokal prüfen lässt sich das mit `B_API_KEY_SOURCE=request` oder `delegation` und einem eigenen Schlüssel als Bearer im Header gegen Port 8000 (mit der Vorgabe `env` nähme der Dienst `B_API_KEY` und ließe den Header liegen):
 `curl -sS -X POST http://127.0.0.1:8000/api/v2/compendium -H "Authorization: Bearer $B_API_KEY" -H "Content-Type: application/json" -d '{"topic": "Optik", "preset": "balanced"}'`.
 Anders als im Beispiel der b-api antwortet der Dienst ohne Schlüssel und ohne `B_API_KEY` nicht mit 401, sondern
 nach den Regeln, und auf ein abgelehntes kleines `bearer` nicht mit 502, sondern ebenfalls nach den Regeln mit dem
@@ -114,7 +115,7 @@ Grund in der Antwort (D106): So bekommt ein Nutzer immer einen Text. Ob ein LLM 
 |---|---|
 | Repo mit Zugriff für T6 | GitHub `janschachtschabel/compendius-textgenerator-sc26`, Branch `main`; für das interne GitLab liegt `.gitlab-ci.yml` nach dem Muster der Plattform bereit ([README](README.md#ci-im-internen-gitlab)) |
 | CI baut Images automatisch? | Ja: GitHub Actions (`ci.yml`) und die GitLab-Pipeline prüfen (ruff, mypy, pytest, Alarmregeln, Abhängigkeits-Audit), bauen das Image, testen es gehärtet (`scripts/smoke_image.py`, auch beide Ports) und veröffentlichen es erst dann |
-| Produktion nur mit Tags? | Ein Git-Tag `v2.26.0` baut `:2.26.0` und `:2.26`; `:latest` und `:main` zeigen auf den letzten geprüften Commit von `main` und sind für Staging gedacht |
+| Produktion nur mit Tags? | Ein Git-Tag `v2.27.0` baut `:2.27.0` und `:2.27`; `:latest` und `:main` zeigen auf den letzten geprüften Commit von `main` und sind für Staging gedacht |
 | Schlanke Basis, Multi-Stage, `.dockerignore`, nur Laufzeit-Abhängigkeiten? | Ja: mehrstufiger Bau auf `python:3.13-slim`, Compiler und Paketwerkzeuge bleiben in der Bau-Stufe, `.dockerignore` lässt Tests, Daten und Doku draußen. Installiert werden die Laufzeit-Abhängigkeiten und das Build-Backend (`hatchling`, Gruppe `build`, mit fester Version und Prüfsumme), das die Installation des Dienstes selbst braucht |
 | Nicht als root? | Benutzer `app` (UID 10001), nur lesendes Wurzeldateisystem, keine Capabilities, `no-new-privileges` (Compose; in den Values des Charts `podSecurityContext` mit `runAsNonRoot` und `seccompProfile: RuntimeDefault` und `containerSecurityContext`, passend zum Pod Security Standard „restricted“) |
 | Wie groß ist das Image? | 1,1 GB. Darin stecken die Modelle für die Zuordnung der Absätze (Model2Vec, 322 MB) und für Entitäten (spaCy, rund 60 MB). Daten liegen nicht darin (siehe 5.4 und offene Punkte) |
@@ -216,7 +217,8 @@ zwei Modelle (offene Punkte).
 - **Status der b-api bei erreichtem Limit:** nicht dokumentiert. Der Dienst nimmt 401, 402 und 403 als Ablehnung, beim
   Schlüssel einer Anfrage auch ein 429 nach den möglichen Versuchen; das sollte das Team der b-api bestätigen.
 - **Proxy-Eintrag `compendious-text-generator`:** zeigt womöglich noch auf eine alte Version des Dienstes; vor dem Test
-  des durchgereichten Schlüssels `baseUrl` (Port 8000) und `forwardApiKey` prüfen lassen.
+  des Tokens `baseUrl` (Port 8000), `forwardDelegation` mit `delegationScopes: llm` und die Header-Freigaben prüfen
+  lassen. Ein Test über `/bapi/**` des Repositorys mit Testnutzer steht aus.
 - **Modelle im Image:** rund 380 MB der 1,1 GB. Sie ließen sich auf ein Volume legen, das ein Init-Container füllt;
   dann scheitert ein Start, wenn die Quelle der Modelle nicht erreichbar ist, und ihre Version muss außerhalb des Images
   festgehalten werden. Darum bleiben sie im Image, solange der Betrieb es nicht anders verlangt.

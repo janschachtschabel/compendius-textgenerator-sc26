@@ -2503,6 +2503,28 @@ API.
   PrometheusRule wahlweise; die Updater als CronJobs (GND täglich 01:15, Wikidata 02:15, Lehrplan sonntags 03:15, ZIM
   sonntags 04:15, Europe/Berlin) oder wie bisher als Deployments mit `--loop`. Compose bleibt unverändert und wird
   weiter gepflegt; beide Wege nutzen dasselbe Image.
+- **D117 (2026-11-26)** `B_API_KEY_SOURCE=delegation` (Leitfaden für Dienste, Fassung 17.–19.11.: die b-api gibt
+  Diensten seit dem 10.11. statt des Schlüssels ein Delegations-Token `bdt_…` mit der Person des Aufrufers,
+  `forwardDelegation`). Der Dienst nimmt das Token aus `Authorization: Bearer` oder roh aus `B_API_DELEGATION_HEADER`
+  und schickt genau diesen Header unverändert an die b-api; nie ein `X-API-Key` der Anfrage, nie `B_API_KEY`, auch wenn
+  er gesetzt ist (der Client bekommt in diesem Modus keinen eigenen Schlüssel, also auch keine Modellprüfung). Eine
+  Anfrage ohne Token läuft ohne LLM und nennt den Grund. Tokens bis 8 KiB (vorher 1.024 Zeichen, auch für `request`).
+  Abwärtskompatibel: `env` und `request` unverändert; Vorgabe im Chart `delegation`, in Compose `env`. Verworfen: die
+  Regel nur per Konfiguration (`request` mit leerem `B_API_KEY`) – dann hinge „nie ein eigener Schlüssel“ an der Env.
+- **D118 (2026-11-26)** Route oder Modell: Steht `B_API_ROUTE` drin, geht jeder LLM-Aufruf an
+  `/api/v1/llm/router/…` mit der Route im Feld `model`, gleich welcher `B_API_PROVIDER` (bis 2.26 nur mit
+  `B_API_PROVIDER=router`); sonst `B_API_MODEL` an `/api/v1/llm/<B_API_PROVIDER>/…`. `B_API_MODEL` nennt hinter einer
+  Route die Parameterfamilie. Parallelität, Frist und Modellprüfung folgen dem gerufenen Endpunkt. Die vorgeschlagene
+  Route `kompendium` hat nur gpt-6-luna und gpt-5.6-luna: Die Qwen-Stufen hätten GPT-Parameter bekommen (Jan, 26.11.).
+- **D119 (2026-11-26)** Dauerhafte Lücken der Konfiguration (kein LLM, kein Repository, kein erzeugbarer Teil)
+  antworten mit 422 statt 503 (Leitfaden Kapitel 1: dauerhafte Fehler nie als 503, Jan, 26.11.); 503 bleibt für
+  Archive, die noch laden, für Admin-Sperren und `/entities` ohne laufendes Verfahren. Jede Fehlerantwort trägt
+  `trace_id`, denselben Wert wie `X-B3-TraceId`.
+- **D120 (2026-11-26)** NetworkPolicy im Helm-Chart standardmäßig aus: Sie braucht die Namespaces von b-api, Ingress
+  und Monitoring, die ein Chart nicht raten kann (Leitfaden Kapitel 3); die Peers in den Values sind ein Beispiel.
+- **D121 (2026-11-27)** `OMP_NUM_THREADS=1` und `OPENBLAS_NUM_THREADS=1` im Image und sichtbar im Chart, per Env
+  überschreibbar. M93: gleiche CPU-Sekunden mit und ohne Grenze (zwei Worker, neun Themen, fünf zugleich); die Grenze
+  verhindert, dass jeder Worker auf großen Knoten einen Pool je Kern startet.
 
 ## Anhang A — Beispiel-Skelett der Ausgabe
 
