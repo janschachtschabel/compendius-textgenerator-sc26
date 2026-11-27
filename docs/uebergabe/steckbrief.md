@@ -1,6 +1,6 @@
 # Technischer Service-Steckbrief
 
-[Übergabe](README.md) · Stand 27.11.2026 · Release 2.27.0 · Vorlage „Technischer Service-Steckbrief“ von Team 6.
+[Übergabe](README.md) · Stand 27.11.2026 · Release 2.28.0 · Vorlage „Technischer Service-Steckbrief“ von Team 6.
 Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Dienste](leitfaden-dienste.md).
 
 | | |
@@ -20,7 +20,7 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 | Kurzbeschreibung | gleich `info.summary` der OpenAPI: „Erstellt zu einem Thema einen kompendialen Text für Lehrende und Lernende: Weltwissen aus Wikipedia und Klexikon, Bezüge zu den Lehrplänen der Länder und die Materialien einer WLO-Sammlung, jede Aussage mit ihrer Quelle.“ | erfüllt |
 | Repository-Link | GitLab (Produktion): `scm.edu-sharing.com/edu-sharing/projects/wlo/compendious-text-generator` · GitHub (Entwicklung): [compendius-textgenerator-sc26](https://github.com/janschachtschabel/compendius-textgenerator-sc26) | erfüllt |
 | OpenAPI Spec | `GET /openapi.json`, lesbar unter `/docs`, Beispiele je Endpunkt | erfüllt |
-| Pipeline und Git-Tags | Tag `vX.Y.Z` → Image `:X.Y.Z` und Helm-Chart `X.Y.Z` (GitHub Actions); aktuell `v2.27.0` | erfüllt |
+| Pipeline und Git-Tags | Tag `vX.Y.Z` → Image `:X.Y.Z` und Helm-Chart `X.Y.Z` (GitHub Actions); aktuell `v2.28.0` | erfüllt |
 | Endpunkte | Port **8000**: `/api/v2/…`, `/docs` · Port **9000**: `/health`, `/ready`, `/metrics` | erfüllt |
 | Header und Content-Types | Ein: `Authorization: Bearer` (Delegations-Token), B3 (`X-B3-*`, `b3`), `traceparent`, `tracestate`, `x-client-trace-id` · Aus: `X-Request-ID`, `X-B3-TraceId` · nur JSON · im Proxy-Eintrag freizugeben (siehe B-API) | erfüllt |
 | Asynchrone Job-Endpunkte | keine; synchron, Frist 300 s, Proxy-Timeout ≥ 330 s · begründet: Der Dienst ruft im Aufruf mit dem Delegations-Token die b-api (LLM), und das Token endet mit der Antwort; ein Job könnte nicht mehr zurückrufen (Leitfaden 1, 2.2). Im Standard 28 s, fünf zugleich bis 86 s | Abweichung begründet |
@@ -39,7 +39,7 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 
 ![Kompendiale Texte im Kontext](bilder/steckbrief_kontext.png)
 
-![Systemübersicht: Zugang, API, Volumes, Updater und externe Dienste (Release 2.27.0)](bilder/steckbrief_architektur.png)
+![Systemübersicht: Zugang, API, Volumes, Updater und externe Dienste (Release 2.28.0)](bilder/steckbrief_architektur.png)
 
 ## Clusterfähigkeit
 
@@ -77,13 +77,13 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 
 | | | Status |
 |---|---|---|
-| Authentifizierung | Mit b-api (empfohlen): `B_API_KEY_SOURCE=delegation` (D117, Vorgabe im Chart) – das Delegations-Token `bdt_…` geht unverändert zurück, nie `X-API-Key`, nie ein eigener Schlüssel; der Dienst prüft es nicht und loggt es nie · ohne b-api: `API_KEYS` und eigener `B_API_KEY` (`env`, Vorgabe in Compose) | erfüllt |
+| Authentifizierung | Mit b-api (empfohlen): Der Dienst reicht das Delegations-Token `bdt_…` unverändert zurück, nie `X-API-Key`, nie einen eigenen Schlüssel; er prüft es nicht und loggt es nie. Vorgabe `B_API_KEY_SOURCE=auto` (D122): erkennt das Token je Anfrage, ohne Token gilt `B_API_KEY` – derselbe Dienst läuft hinter der b-api und ohne sie; im Chart die strenge Form `delegation` (D117, ohne Token nie `B_API_KEY`) · ohne b-api: `API_KEYS` und eigener `B_API_KEY` | erfüllt |
 | Proxy-Eintrag | `compendious-text-generator` → Port 8000 · `forwardDelegation: true`, `delegationScopes: llm` (`forwardApiKey` entfällt) · `allowedRequestHeaders` `X-B3-*`, `b3`, `traceparent`, `tracestate`, `x-client-trace-id` · `allowedResponseHeaders` `X-B3-TraceId` · `openApiPath` `/openapi.json` · Antwortzeit ≥ 330 s | **offen, kritisch** |
 | Rechte des Schlüssels | Recht des Dienstes und `chat/completions` (Schlüssel des Aufrufers; das Token trägt nur diese, auf `llm` begrenzt) · keine Routenverwaltung | erfüllt |
 | Ruft selbst die b-api? | ja, nur LLM (`/api/v1/llm/…`), mit dem Token der Anfrage; braucht keine verifizierte Person · edu-sharing liest er direkt mit dem Gastkonto (die b-api hat keine Kinderliste) | erfüllt |
 | Abhängigkeiten (Kompatibilitätsmatrix) | braucht keine anderen Dienste · Scopes `llm` · Route `kompendium` oder `openai/gpt-6-luna` · Repository: Hilfsendpunkt `GET /api/v2/nodes/{id}`, liest direkt · nur gemeinsam mit: – | erfüllt |
-| Modell heute | ohne Route: `B_API_PROVIDER=openai`, `B_API_MODEL=gpt-6-luna` über `/api/v1/llm/openai/` · steht `B_API_ROUTE` drin, geht jeder Aufruf an den Router (D118) | erfüllt |
-| Routing | Route `kompendium` (global, Admin): Stufe 0 `gpt-6-luna` → 1 `gpt-5.6-luna`, `maxAttempts` 2 · fertig in [`deploy/b-api/route-kompendium.json`](https://github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/deploy/b-api/route-kompendium.json) · dann nur `B_API_ROUTE=kompendium` setzen · Qwen-Stufen gestrichen: der Dienst schickt GPT-Parameter | Route anlegen |
+| Modell heute | `B_API_MODEL=gpt-6-luna` über `B_API_PROVIDER=openai`, solange die Route fehlt; steht `B_API_ROUTE` drin, geht jeder Aufruf an den Router (D118), und fehlt die Route in der b-api, geht `gpt-6-luna` direkt, zehn Minuten lang, dann wieder die Route (D123) | erfüllt |
+| Routing | **Empfehlung:** Route `kompendium` (global, Admin) mit Stufe 0 `gpt-6-luna` (Basis, läuft im Normalfall allein) und Stufe 1 `gpt-5.6-luna` (nur bei Ausfall), `maxAttempts` 2, beide GPT-Parameterfamilie · fertig in [`deploy/b-api/route-kompendium.json`](https://github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/deploy/b-api/route-kompendium.json) · `.env.example` trägt `B_API_ROUTE=kompendium` schon ein; bis die Route angelegt ist, läuft `gpt-6-luna` direkt · Qwen-Stufen gestrichen: der Dienst schickt GPT-Parameter | Route anlegen |
 | Limits | b-api lehnt ab (401/402/403/429) → Dienst arbeitet ohne LLM weiter (`llm-free`) und nennt den Grund | Status-Codes bestätigen |
 
 ## Security und Konfiguration
@@ -126,7 +126,7 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 
 1. **Kritisch:** Proxy-Eintrag in der b-api mit `forwardDelegation`, `delegationScopes: llm` und den Header-Freigaben – Team der b-api.
 2. Status-Codes der b-api bei erreichtem Limit bestätigen – Team der b-api.
-3. Route `kompendium` anlegen (`deploy/b-api/route-kompendium.json`), dann `B_API_ROUTE=kompendium` setzen – Administrator der b-api.
+3. Route `kompendium` anlegen (`deploy/b-api/route-kompendium.json`); `B_API_ROUTE=kompendium` steht in `.env.example`, im Chart setzen – Administrator der b-api.
 4. Cluster-Werte fürs Chart (StorageClass RWX, Namespaces für die NetworkPolicy, dann `networkPolicy.enabled=true`, Ingress-Host, Secret); CronJobs im Cluster erstmals beobachten – T4 und T6.
 5. Vertretung als Ansprechperson benennen.
 6. Image-Größe: Modelle im Image lassen oder per Volume liefern – T4 und Owner.

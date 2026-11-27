@@ -1,12 +1,12 @@
 # Aufrufe: alter und neuer Dienst
 
-[Übergabe](README.md) · Stand 27.11.2026 · Release 2.27.0
+[Übergabe](README.md) · Stand 27.11.2026 · Release 2.28.0
 
 Diese Seite zeigt, wie die aufrufenden Systeme vom alten Dienst (`/api/v1`) auf den neuen (`/api/v2`) umsteigen: die
 Aufrufe vorher und nachher, die Profile, die Wahl der drei Teile und wie man aus der Antwort nur den fertigen Text
 oder nur die QA-Paare holt, dazu den Aufruf über die b-api und Eingaben ohne Repository. Die Anfragen an den neuen
 Dienst sind am 30.09.2026 gelaufen; die Beispiele mit Text statt Knoten (D114) und zu `X-B3-TraceId` am 05.11.2026
-gegen 2.26.1 (mit `llm-free`), und alle Anfragekörper sind gegen das Schema von 2.27.0 geprüft. Den Weg über die b-api
+gegen 2.26.1 (mit `llm-free`), und alle Anfragekörper sind gegen das Schema von 2.28.0 geprüft. Den Weg über die b-api
 beschreibt diese Seite nach ihrer Dokumentation; er geht, sobald der Proxy-Eintrag besteht
 ([Steckbrief](steckbrief.md), B-API). Die Aufrufe des alten Dienstes sind aus seinem Code abgeleitet (compendious
 0.2.0), denn er läuft hier nicht mehr. Alle Felder mit Beispielen je Profil zeigt `/docs` des Dienstes.
@@ -73,7 +73,7 @@ Hinter der b-api ruft man den Dienst über ihren Proxy, mit dem Schlüssel der b
 hinter dem Proxy-Namen sind dieselben wie direkt. Die b-api prüft den Schlüssel, begrenzt und bucht je Schlüssel und
 gibt dem Dienst ein Delegations-Token `bdt_…` mit (`forwardDelegation`); der Dienst reicht es für seine eigenen
 LLM-Aufrufe unverändert zurück, so laufen auch deren Kosten auf den Schlüssel des Aufrufers
-(`B_API_KEY_SOURCE=delegation`, `API_KEYS` und `B_API_KEY` bleiben leer, D117). Soll die Person dabei sein, ruft man
+(`B_API_KEY_SOURCE=auto`, die Vorgabe, oder streng `delegation`; `API_KEYS` bleibt leer, D117, D122). Soll die Person dabei sein, ruft man
 über den Repository-Proxy `/bapi/**` des Repositorys mit einer edu-sharing-Sitzung ([Leitfaden 2.2](leitfaden/02-2-dienst-hinter-b-api.md)).
 Lehnt die b-api das Token für das LLM ab, läuft die Anfrage mit den Regeln weiter wie `llm-free`, statt zu scheitern
 (D106).

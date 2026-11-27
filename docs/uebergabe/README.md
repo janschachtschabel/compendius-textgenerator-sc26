@@ -1,10 +1,10 @@
 # Übergabe an das Technik-Team
 
-Stand 27.11.2026 · Release 2.27.0 · für den Umzug in das interne GitLab und auf einen eigenen Server
+Stand 27.11.2026 · Release 2.28.0 · für den Umzug in das interne GitLab und auf einen eigenen Server
 
 Der Kompendium-Dienst ersetzt den alten Dienst (`/api/v1`), der Kompendien und QA-Paare erzeugt hat. Diese Seiten
 fassen zusammen, was der Betrieb braucht und wie andere Systeme den Dienst aufrufen. Sie beschreiben `main` und damit
-Release 2.27.0. Gegenüber 2.5.0 gilt ohne Eintrag kein Tagesbudget (D67), und ohne Profil im Aufruf läuft eine Anfrage
+Release 2.28.0. Gegenüber 2.5.0 gilt ohne Eintrag kein Tagesbudget (D67), und ohne Profil im Aufruf läuft eine Anfrage
 `llm-free`, solange kein LLM eingerichtet ist (D68); seit 2.7.0 endet ein Satz aus Modellwissen nur noch mit
 `"model_knowledge_label": true` sichtbar mit `[Modellwissen]` (D76), und seit 2.8.0 bekommt eine Sammlung in `node_id`
 Teil 3 wie mit `collection_id` (D77); seit 2.9.0 stellt der Quellenblock Teil 1 nur dann ganz unter CC BY-SA 4.0, wenn
@@ -22,7 +22,7 @@ beide Ports sind einstellbar (D111). Seit 2.23.0 liest der Dienst mit `EDU_SHARI
 etwa dem Gastkonto der WLO, auch Knoten und Sammlungen, die nicht öffentlich sind (D112). Seit 2.24.0 lesen API-Pods auf mehreren Nodes mit
 `INDEX_COPY_DIR` die SQLite-Indexe aus einer lokalen Kopie, und mit `TEMPLATES_DIR` kommen eigene Templates aus einem
 eigenen Verzeichnis; die geteilten Volumes hängt die API dann nur lesend ein (D113). Seit 2.25.0 trifft eine Sperre der b-api nur die
-Aufrufe, die sie betrifft, und aus `Authorization` gilt nur ein `Bearer`-Token als Schlüssel. Seit 2.26.0 nimmt jede Funktion Text statt eines Knotens (D114), die Spur geht im B3-Format weiter (D115), und je Tag gibt es ein Helm-Chart (D116). Seit 2.27.0 reicht der Dienst hinter dem Proxy der b-api deren Delegations-Token durch und nie einen eigenen Schlüssel (`B_API_KEY_SOURCE=delegation`, D117), eine gesetzte `B_API_ROUTE` gilt vor dem Modell (D118), Lücken der Konfiguration antworten 422 und jede Fehlerantwort nennt `trace_id` (D119). Die Fragen des IT-Teams
+Aufrufe, die sie betrifft, und aus `Authorization` gilt nur ein `Bearer`-Token als Schlüssel. Seit 2.26.0 nimmt jede Funktion Text statt eines Knotens (D114), die Spur geht im B3-Format weiter (D115), und je Tag gibt es ein Helm-Chart (D116). Seit 2.27.0 reicht der Dienst hinter dem Proxy der b-api deren Delegations-Token durch und nie einen eigenen Schlüssel (`B_API_KEY_SOURCE=delegation`, D117), eine gesetzte `B_API_ROUTE` gilt vor dem Modell (D118), Lücken der Konfiguration antworten 422 und jede Fehlerantwort nennt `trace_id` (D119). Seit 2.28.0 erkennt die Vorgabe `B_API_KEY_SOURCE=auto` das Token selbst (D122), und eine Route, die die b-api noch nicht kennt, fällt aufs Modell zurück (D123). Die Fragen des IT-Teams
 beantwortet [anforderungen.md](anforderungen.md), den Steckbrief der Vorlage von T6 füllt [steckbrief.md](steckbrief.md). Was sich
 je Stand für den Betrieb ändert, steht in [docs/betrieb.md](../betrieb.md) unter „Updates“. Die Speichergrenze 6g steht
 in `docker-compose.yml` und gilt mit jedem Image.

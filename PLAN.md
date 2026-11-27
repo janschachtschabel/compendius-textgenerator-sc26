@@ -2525,6 +2525,17 @@ API.
 - **D121 (2026-11-27)** `OMP_NUM_THREADS=1` und `OPENBLAS_NUM_THREADS=1` im Image und sichtbar im Chart, per Env
   überschreibbar. M93: gleiche CPU-Sekunden mit und ohne Grenze (zwei Worker, neun Themen, fünf zugleich); die Grenze
   verhindert, dass jeder Worker auf großen Knoten einen Pool je Kern startet.
+- **D122 (2026-11-27)** `B_API_KEY_SOURCE=auto` als Vorgabe (Jan: die App soll den Stand der b-api selbst erkennen).
+  Die b-api hat keinen Endpunkt, der ihren Stand nennt; das Token selbst tut es: Delegations-Tokens beginnen mit
+  `bdt_`. `auto` nimmt ein solches Token (aus `Authorization` oder `B_API_DELEGATION_HEADER`) und dann nur dieses;
+  jede andere Anfrage nimmt `B_API_KEY` wie `env`. Andere `Authorization`-Werte bleiben beim Dienst (kein Login
+  eines Proxys an die b-api). Abwärtskompatibel: `bdt_`-Tokens kommen nur über die b-api. Der alte Weg mit
+  weitergereichtem Schlüssel bleibt `request`. Im Helm-Chart bleibt `delegation` (ohne Token nie `B_API_KEY`).
+- **D123 (2026-11-27)** Fehlt die Route aus `B_API_ROUTE` in der b-api (400 „No route configured“, 404 ohne
+  Routing), geht derselbe Aufruf an `B_API_MODEL` bei `B_API_PROVIDER`, zehn Minuten lang, dann wieder die Route;
+  einmal im Log, in `/health` `route_missing`. Damit steht `B_API_ROUTE=kompendium` in `.env.example`, bevor die
+  Route angelegt ist (Jan, 27.11.); die Vorgabe im Code bleibt leer, damit bestehende Installationen ohne Eintrag
+  nicht still umschalten. Mit `B_API_PROVIDER=router` gibt es keinen Rückfall.
 
 ## Anhang A — Beispiel-Skelett der Ausgabe
 

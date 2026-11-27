@@ -172,7 +172,11 @@ Env-Variablen Auth und LLM brauchen und wie Schlüssel getauscht werden.
   `Authorization` (oder aus dem Header in `B_API_DELEGATION_HEADER`), schickt genau diesen einen Header unverändert an
   die b-api, nie `X-API-Key` der Anfrage und nie den eigenen `B_API_KEY`, auch wenn er gesetzt ist. Eine Anfrage ohne
   Token läuft ohne LLM weiter und nennt den Grund („forwardDelegation im Proxy-Eintrag prüfen“). Tokens bis 8 KiB.
-- **Abwärtskompatibel:** `env` (eigener `B_API_KEY`, Betrieb ohne b-api; Vorgabe in Compose) und `request` (der
+- **`B_API_KEY_SOURCE=auto` (D122, 2.28.0), die Vorgabe:** erkennt den Weg je Anfrage am Token. Bringt sie
+  `Bearer bdt_…`, gilt nur das Token; sonst `B_API_KEY`. Derselbe Dienst läuft so hinter der b-api und ohne sie,
+  ohne Einstellung; ein anderer `Authorization`-Wert (etwa der Login eines vorgeschalteten Proxys) bleibt beim
+  Dienst. `delegation` bleibt die strenge Form für den Cluster.
+- **Abwärtskompatibel:** `env` (eigener `B_API_KEY`, Betrieb ohne b-api) und `request` (der
   frühere Weg der b-api mit weitergereichtem Schlüssel) bleiben unverändert. Auch der alte Weg kam als
   `Authorization: Bearer <Schlüssel>` an; `delegation` reicht ihn genauso weiter.
 - Lehnt die b-api das Token einer Anfrage ab, läuft diese Anfrage ohne LLM weiter; andere Anfragen behalten es.

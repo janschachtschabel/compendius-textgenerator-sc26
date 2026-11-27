@@ -1,6 +1,6 @@
 # Konfiguration
 
-[Übergabe](README.md) · Stand 27.11.2026 · Release 2.27.0
+[Übergabe](README.md) · Stand 27.11.2026 · Release 2.28.0
 
 Der Dienst liest seine Einstellungen aus Umgebungsvariablen. Docker Compose nimmt sie aus der Datei `.env` neben der
 `docker-compose.yml`: die Variablen des Dienstes für alle fünf Container, dazu fünf, die Compose selbst auswertet
@@ -19,7 +19,7 @@ openssl rand -hex 32   # je Schlüssel und Token einmal
 ```
 
 ```dotenv
-# Image mit fester Version aus der Registry des GitLab (ein Git-Tag v2.27.0 baut :2.27.0 und :2.27, wie auf GitHub).
+# Image mit fester Version aus der Registry des GitLab (ein Git-Tag v2.28.0 baut :2.28.0 und :2.28, wie auf GitHub).
 IMAGE=<registry>/<pfad>/compendious-text-fastapi:<version>
 
 # LLM
@@ -73,7 +73,7 @@ Vorgaben ändert, steht in [betrieb.md](../betrieb.md) unter „Updates“.
 
 | Variable | Vorgabe | Betrieb | Wofür |
 |---|---|---|---|
-| `IMAGE` | `ghcr.io/janschachtschabel/compendius-textgenerator-sc26:latest` | **feste Version ab 2.6.0, etwa `…/compendious-text-fastapi:2.27.0`** | Compose: Image aller fünf Container |
+| `IMAGE` | `ghcr.io/janschachtschabel/compendius-textgenerator-sc26:latest` | **feste Version ab 2.6.0, etwa `…/compendious-text-fastapi:2.28.0`** | Compose: Image aller fünf Container |
 | `API_MEMORY` | `6g` | wie Vorgabe | Compose: Speichergrenze des api-Containers, bis 29.09.2026 `4g`; gemessen am 16.10.2026 4,02 GiB Prozesse mit 2 Workern, dazu Seiten-Cache; mit 3 Workern `8g` |
 | `WEB_CONCURRENCY` | `2` | wie Vorgabe | Worker der API; je Worker rund 2 GiB zur Planung (seit model2vec 0.10; im Leerlauf seit 2.24.0 1,41 GiB), mit 3 Workern `API_MEMORY=8g` |
 | `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` | `1` (im Image) | wie Vorgabe | Threads von numpy/BLAS je Worker; ihre Pools folgen sonst den Kernen des Knotens, nicht dem CPU-Limit. Gemessen ohne Nachteil (M93, D121); ein gesetzter Wert geht vor |
@@ -92,12 +92,12 @@ Vorgaben ändert, steht in [betrieb.md](../betrieb.md) unter „Updates“.
 |---|---|---|---|
 | `LLM_ENABLED` | `false` | **`true`** | Hauptschalter; ohne LLM laufen Anfragen ohne Profil mit `llm-free`, und eine, die selbst ein anderes Profil nennt, ist ein 422 (D68, D119) |
 | `B_API_KEY` | leer | **Schlüssel der b-api** ohne b-api davor; hinter ihrem Proxy leer | geheim, nur in der `.env`; mit `B_API_KEY_SOURCE=request` nur für Anfragen ohne eigenen Schlüssel, mit `delegation` nie benutzt |
-| `B_API_KEY_SOURCE` | `env` | hinter dem Proxy der b-api **`delegation`** | `delegation` (D117): die LLM-Aufrufe tragen das Delegations-Token, das der Proxy der b-api mit `forwardDelegation` mitschickt, unverändert, nie `X-API-Key` und nie `B_API_KEY`; eine Anfrage ohne Token läuft ohne LLM. `request` (D105, früherer Weg): der weitergereichte Schlüssel, sonst `B_API_KEY`. Dazu `API_KEYS` leer, `RATE_LIMIT=0`, der Dienst nur über die b-api erreichbar |
-| `B_API_DELEGATION_HEADER` | leer | wie Vorgabe, sonst der `delegationHeader` des Proxy-Eintrags | nur mit `delegation`: der Header mit dem rohen Token; leer `Authorization: Bearer` |
+| `B_API_KEY_SOURCE` | `auto` | wie Vorgabe; im Cluster hinter der b-api **`delegation`** | `auto` (D122): ein Delegations-Token (`Bearer bdt_…`) der Anfrage geht zurück, sonst `B_API_KEY`; so ohne Einstellung hinter der b-api und ohne sie. `delegation` (D117), die strenge Form: die LLM-Aufrufe tragen das Delegations-Token, das der Proxy der b-api mit `forwardDelegation` mitschickt, unverändert, nie `X-API-Key` und nie `B_API_KEY`; eine Anfrage ohne Token läuft ohne LLM. `request` (D105, früherer Weg): der weitergereichte Schlüssel, sonst `B_API_KEY`. Dazu `API_KEYS` leer, `RATE_LIMIT=0`, der Dienst nur über die b-api erreichbar |
+| `B_API_DELEGATION_HEADER` | leer | wie Vorgabe, sonst der `delegationHeader` des Proxy-Eintrags | nur mit `auto` oder `delegation`: der Header mit dem rohen Token; leer `Authorization: Bearer` |
 | `B_API_BASE_URL` | leer | wie Vorgabe | leer: die b-api zum Repository (Staging oder Produktion); ein eigener Wert wird befolgt |
 | `B_API_PROVIDER` | `openai` | wie Vorgabe | Anbieter ohne Route: `B_API_MODEL` geht an `/api/v1/llm/<provider>/`; die Vorgabe fragt `gpt-6-luna`. Mit gesetzter `B_API_ROUTE` ohne Wirkung (D118); `router` ohne Route nimmt eine Route, die wie `B_API_MODEL` heißt |
 | `B_API_MODEL` | `gpt-6-luna` | wie Vorgabe | Modell; `/health` meldet, ob die b-api es führt. Mit einer Route die Parameterfamilie, die der Dienst schickt |
-| `B_API_ROUTE` | leer | **`kompendium`**, sobald die Route angelegt ist | gesetzt: jeder LLM-Aufruf geht an den Router der b-api mit dieser Route, gleich welcher `B_API_PROVIDER` (D118); anlegen müssen sie Administratoren der b-api (Vorschlag `deploy/b-api/route-kompendium.json`); hinter dem Proxy eine globale |
+| `B_API_ROUTE` | leer (`.env.example`: `kompendium`) | **`kompendium`** | gesetzt: jeder LLM-Aufruf geht an den Router der b-api mit dieser Route, gleich welcher `B_API_PROVIDER` (D118); fehlt die Route in der b-api, geht `B_API_MODEL` direkt an `B_API_PROVIDER`, zehn Minuten lang, dann wieder die Route (D123); anlegen müssen sie Administratoren der b-api (Vorschlag `deploy/b-api/route-kompendium.json`); hinter dem Proxy eine globale |
 | `B_API_RESPONSE_CACHE` | `false` | wie Vorgabe | aus: jeder LLM-Aufruf wird neu beantwortet, statt dass die b-api eine wortgleiche Anfrage aus ihrem Speicher wiederholt (D70); das Prompt-Caching des Anbieters bleibt |
 | `LLM_REASONING_EFFORT` | `low` | wie Vorgabe | Denkaufwand von Reasoning-Modellen für jede Frage, die `LLM_REASONING_EFFORTS` nicht nennt |
 | `LLM_REASONING_EFFORTS` | `topic_articles=none,article_choice=none,curriculum_check=none,topic_wording=none,qa_pairs=none` | wie Vorgabe | Fragen mit eigenem Denkaufwand; die fünf ausgelieferten antworteten ohne Denken gleich gut in der halben Zeit (D81) |

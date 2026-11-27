@@ -22,15 +22,15 @@ Wegen der Umstellung der b-api am 10.11.2026 müssen alle Dienste hinter der b-a
 - [ ] **Kestra-Seite:** Start mit `X-Edu-User-Id` streichen; Flows mit Repository-Scopes nur noch über den
       Repository-Proxy starten.
 
-## Stand „Kompendiale Texte“ (Release 2.27.0)
+## Stand „Kompendiale Texte“ (Release 2.28.0)
 
 | Punkt | Stand |
 |---|---|
-| Token durchreichen | erledigt: `B_API_KEY_SOURCE=delegation` (D117), Vorgabe im Helm-Chart; nie `X-API-Key`, nie `B_API_KEY` |
+| Token durchreichen | erledigt: `B_API_KEY_SOURCE=delegation` (D117), Vorgabe im Helm-Chart; nie `X-API-Key`, nie `B_API_KEY`. Seit 2.28.0 erkennt die Vorgabe `auto` das Token ohne Einstellung (D122) |
 | Rückfall auf `B_API_KEY` | in `delegation` aus; `env` bleibt für den Betrieb ohne b-api und die lokale Entwicklung (Dev-Modus) |
 | Hintergrundarbeit | keine: jede Anfrage antwortet synchron, kein Rückruf nach der Antwort |
 | Proxy-Eintrag | offen beim Admin der b-api: `forwardDelegation`, `delegationScopes: llm`, Header-Freigaben (Steckbrief) |
 | Readiness | erfüllt: `/ready` prüft nur die lokalen Archive, keine b-api und kein Repository (am internen Port, Abweichung vom bewährten Muster im Steckbrief) |
 | Interne Pfade in der OpenAPI | erfüllt: `/health`, `/ready`, `/metrics`, Status und Admin stehen nicht darin (D110) |
-| Route statt Modellname | vorbereitet: `B_API_ROUTE` gesetzt → Router (D118); bis die Route angelegt ist, `openai/gpt-6-luna` |
+| Route statt Modellname | vorbereitet: `B_API_ROUTE=kompendium` in `.env.example` → Router (D118); bis die Route angelegt ist, geht `gpt-6-luna` von selbst direkt (D123) |
 | `GET /api/v2/nodes/{id}` mit Person | offen: liest heute direkt mit dem Gastkonto; mit Person erst über die b-api-Pfade (fehlende Kinderliste) |
