@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/janschachtschabel/compendius-textgenerator-sc26.git",
-      "revision": "454bdafb49b21d359244177103aae35a3e13c169"
+      "revision": "fad3ba158e9c0051fce9f218bdefd2ad05141b92"
     },
     "translations": {
       "page.title": "{title} Diagramm",
@@ -566,8 +566,8 @@
         },
         {
           "path": "app/settings.py",
-          "line": 195,
-          "end_line": 197,
+          "line": 200,
+          "end_line": 202,
           "label": "LEHRPLAN_ENDPOINT"
         }
       ]
@@ -616,8 +616,8 @@
       "sources": [
         {
           "path": "app/settings.py",
-          "line": 212,
-          "end_line": 215,
+          "line": 217,
+          "end_line": 220,
           "label": "EDU_SHARING_BASE_URL"
         },
         {
@@ -644,8 +644,8 @@
         },
         {
           "path": "deploy/helm/compendious-text-generator/values.yaml",
-          "line": 244,
-          "end_line": 245,
+          "line": 248,
+          "end_line": 249,
           "label": "Helm: CronJob sonntags 04:15"
         },
         {
@@ -672,8 +672,8 @@
         },
         {
           "path": "deploy/helm/compendious-text-generator/values.yaml",
-          "line": 262,
-          "end_line": 263,
+          "line": 266,
+          "end_line": 267,
           "label": "Helm: CronJob sonntags 03:15"
         },
         {
@@ -700,8 +700,8 @@
         },
         {
           "path": "deploy/helm/compendious-text-generator/values.yaml",
-          "line": 279,
-          "end_line": 280,
+          "line": 283,
+          "end_line": 284,
           "label": "Helm: CronJob täglich 02:15"
         },
         {
@@ -728,8 +728,8 @@
         },
         {
           "path": "deploy/helm/compendious-text-generator/values.yaml",
-          "line": 304,
-          "end_line": 305,
+          "line": 308,
+          "end_line": 309,
           "label": "Helm: CronJob täglich 01:15"
         },
         {
@@ -858,14 +858,14 @@
       "sources": [
         {
           "path": "app/settings.py",
-          "line": 239,
-          "end_line": 243,
+          "line": 244,
+          "end_line": 248,
           "label": "WLO_CACHE_PATH (D109)"
         },
         {
           "path": "app/settings.py",
-          "line": 530,
-          "end_line": 533,
+          "line": 564,
+          "end_line": 567,
           "label": "sonst STATE_DIR"
         },
         {
@@ -983,7 +983,7 @@
         {
           "path": "app/api/internal_port.py",
           "line": 23,
-          "end_line": 35,
+          "end_line": 33,
           "label": "nur auf INTERNAL_PORT"
         }
       ]
@@ -1000,8 +1000,8 @@
       "sources": [
         {
           "path": "app/wiring.py",
-          "line": 252,
-          "end_line": 300,
+          "line": 260,
+          "end_line": 308,
           "label": "Client und Cache"
         },
         {

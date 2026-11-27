@@ -13,7 +13,7 @@
     ],
     "repository": {
       "url": "https://github.com/janschachtschabel/compendius-textgenerator-sc26.git",
-      "revision": "454bdafb49b21d359244177103aae35a3e13c169"
+      "revision": "fad3ba158e9c0051fce9f218bdefd2ad05141b92"
     },
     "translations": {
       "page.title": "{title} Diagramm",
@@ -509,7 +509,7 @@
           "label": "LLM je Profil"
         },
         "security": {
-          "label": "Schlüssel abgelehnt"
+          "label": "Token abgelehnt"
         }
       }
     }
@@ -545,7 +545,7 @@
       "id": "endpunkt",
       "type": "security",
       "label": "Endpunkt",
-      "sublabel": "Schlüssel, Profil",
+      "sublabel": "Token, Profil",
       "sources": [
         {
           "path": "app/api/keys.py",
@@ -555,9 +555,9 @@
         },
         {
           "path": "app/api/b_api_key.py",
-          "line": 15,
-          "end_line": 25,
-          "label": "take_b_api_key"
+          "line": 17,
+          "end_line": 32,
+          "label": "Token oder Schlüssel der Anfrage (D105, D117)"
         },
         {
           "path": "app/api/request_log.py",
@@ -587,9 +587,9 @@
         },
         {
           "path": "app/compendium/llm_policy.py",
-          "line": 34,
+          "line": 39,
           "end_line": 61,
-          "label": "PRESET_DEFAULT, 503 ohne LLM"
+          "label": "PRESET_DEFAULT, 422 ohne LLM (D119)"
         }
       ]
     },
@@ -633,14 +633,14 @@
         },
         {
           "path": "app/llm/client.py",
-          "line": 715,
-          "end_line": 716,
+          "line": 724,
+          "end_line": 725,
           "label": "Schlüssel und B3-Header"
         },
         {
           "path": "app/llm/client.py",
-          "line": 640,
-          "end_line": 660,
+          "line": 649,
+          "end_line": 669,
           "label": "Ablehnung: Rest llm-free"
         }
       ]
@@ -757,7 +757,7 @@
       "y": 225,
       "label": "generate(Profil)",
       "variant": "emphasis",
-      "note": "LLM fehlt: 503"
+      "note": "LLM fehlt: 422"
     },
     {
       "id": "sammlung",
@@ -822,7 +822,7 @@
       "from": "llm",
       "to": "teil1",
       "y": 481,
-      "label": "Schlüssel oder Route abgelehnt",
+      "label": "Token oder Route abgelehnt",
       "variant": "security",
       "note": "Rest llm-free"
     },
@@ -908,7 +908,7 @@
         "llm-free: jeder Schritt nach Regeln",
         "balanced: Artikelwahl per LLM; best-quality: auch Zuordnung und Lehrplanprüfung",
         "best-quality-generated schreibt zudem den Text, best-coverage-generated füllt jeden Baustein",
-        "Ohne preset: PRESET_DEFAULT (best-quality-generated), ohne LLM llm-free; ein LLM-Profil ohne eingerichtetes LLM: 503"
+        "Ohne preset: PRESET_DEFAULT (best-quality-generated), ohne LLM llm-free; ein LLM-Profil ohne eingerichtetes LLM: 422 (D119)"
       ]
     },
     {
@@ -922,11 +922,11 @@
     },
     {
       "dot": "rose",
-      "title": "Schlüssel und b-api",
+      "title": "Token und b-api",
       "items": [
-        "Mit B_API_KEY_SOURCE=request nimmt take_b_api_key den Schlüssel aus Authorization, sonst X-API-Key, nur für diese Anfrage",
-        "Jeder LLM-Aufruf schickt ihn unverändert an die b-api; ohne ihn gilt B_API_KEY; direkte Aufrufer: API_KEYS",
-        "Provider openai mit gpt-6-luna oder router (D97)",
+        "Mit B_API_KEY_SOURCE=delegation nimmt take_b_api_key das Delegations-Token aus Authorization (oder B_API_DELEGATION_HEADER), nur für diese Anfrage",
+        "Jeder LLM-Aufruf schickt es unverändert an die b-api, nie X-API-Key oder B_API_KEY; ohne Token llm-free; direkte Aufrufer: API_KEYS",
+        "Route gesetzt: Router der b-api (D118); sonst B_API_MODEL über B_API_PROVIDER, Vorgabe openai mit gpt-6-luna",
         "Mit jedem Aufruf an b-api und edu-sharing gehen X-B3-TraceId, X-B3-SpanId, X-B3-Sampled und traceparent mit dem Span der Anfrage, dazu x-client-trace-id und X-Request-ID (D115)"
       ]
     },

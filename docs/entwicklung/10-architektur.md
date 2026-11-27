@@ -1,7 +1,7 @@
 # Architektur
 
-[Übersicht](README.md) · Stand 05.11.2026 · Systemübersicht an Commit `724dd55` (Release 2.26.1), die beiden anderen an `454bdaf` · drei interaktive
-Diagramme, erzeugt mit dem Skill archify 3.2.0
+[Übersicht](README.md) · Stand 27.11.2026 · alle drei an Commit `fad3ba1` (Release 2.27.0: Delegations-Token, Route
+oder Modell, 422) · drei interaktive Diagramme, erzeugt mit dem Skill archify 3.2.0
 
 Drei Diagramme zeigen, woraus der Dienst besteht, wie eine Anfrage durch ihn läuft und wie die Updater die lokalen
 Daten aktuell halten. Jeder Baustein nennt die Stellen im Code, die ihn belegen: Datei und Zeilen im Commit,
