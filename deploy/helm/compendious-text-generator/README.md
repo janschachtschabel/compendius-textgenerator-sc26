@@ -30,9 +30,10 @@ Der erste Start: `/ready` meldet 503, bis der ZIM-Updater die Pflichtarchive gel
 
 | Wert | Wofür |
 |---|---|
-| `api.secrets.existingSecret` | Name des Secrets mit `B_API_KEY`, `API_KEYS`, `ADMIN_TOKEN`, `METRICS_TOKEN`, `EDU_SHARING_USER`, `EDU_SHARING_PASSWORD` (jeder Schlüssel optional; hinter der b-api `API_KEYS` und `ADMIN_TOKEN` leer lassen) |
+| `api.secrets.existingSecret` | Name des Secrets mit `API_KEYS`, `ADMIN_TOKEN`, `METRICS_TOKEN`, `EDU_SHARING_USER`, `EDU_SHARING_PASSWORD` (jeder Schlüssel optional; hinter der b-api `API_KEYS` und `ADMIN_TOKEN` leer lassen). Kein `B_API_KEY`: hinter der b-api trägt jeder LLM-Aufruf das Delegations-Token der Anfrage (`B_API_KEY_SOURCE=delegation`, D117); den Proxy-Eintrag mit `forwardDelegation` und `delegationScopes: llm` legt der Administrator der b-api an |
 | `persistence.zim.storageClass`, `persistence.state.storageClass` | eine Klasse mit ReadWriteMany (NFSv4.1, CephFS); die Volumes werden von API-Pods und Updatern auf verschiedenen Nodes zugleich eingehängt |
-| `networkPolicy.publicFrom`, `networkPolicy.internalFrom` | wer Port 8000 (b-api oder Ingress-Controller) und Port 9000 (Prometheus) erreichen darf; die Vorgaben sind Namespaces `b-api` und `monitoring` |
+| `networkPolicy.enabled`, `networkPolicy.publicFrom`, `networkPolicy.internalFrom` | standardmäßig aus (D120): erst einschalten, wenn die Plattform die Namespaces nennt, aus denen b-api oder Ingress-Controller (Port 8000) und Prometheus (Port 9000) kommen; die Peers in den Values (`b-api`, `monitoring`) sind ein Beispiel |
+| `api.env.B_API_ROUTE` | leer: das Modell `B_API_MODEL` über `/api/v1/llm/<B_API_PROVIDER>/`; gesetzt (etwa `kompendium`, Vorschlag in `deploy/b-api/route-kompendium.json`): jeder LLM-Aufruf über den Router der b-api (D118) |
 | `ingress.enabled`, `ingress.hosts`, `ingress.className`, `ingress.tls` | nur, wenn die b-api den Dienst über einen Ingress ruft; ruft sie den Service direkt, bleibt er aus |
 | `serviceMonitor.enabled`, `prometheusRule.enabled` und ihre `labels` | mit dem Prometheus Operator; die Labels, nach denen Prometheus wählt |
 | `api.env.B_API_BASE_URL`, `api.env.EDU_SHARING_BASE_URL` | Produktion oder Staging, beide zusammen (D106) |
@@ -45,7 +46,7 @@ root macht `chown -R 10001:10001` auf beiden Volumes.
 
 Port `http` (8000) ist die API; nur er steht im Ingress, jeder Pfad dort geht fest an ihn. Port `internal` (9000)
 trägt `/health`, `/ready`, `/metrics` und den Stand der Daten: die Proben und der ServiceMonitor fragen ihn, kein
-Ingress führt dorthin, und die NetworkPolicy lässt ihn nur aus `networkPolicy.internalFrom` zu.
+Ingress führt dorthin, und eine eingeschaltete NetworkPolicy lässt ihn nur aus `networkPolicy.internalFrom` zu.
 
 ## Die Updater: zwei Betriebsarten
 

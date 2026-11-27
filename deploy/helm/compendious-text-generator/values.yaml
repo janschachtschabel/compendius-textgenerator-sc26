@@ -131,10 +131,11 @@ api:
   env:
     WEB_CONCURRENCY: "2"
     LLM_ENABLED: "true"
-    B_API_KEY_SOURCE: request    # Schlüssel des Aufrufers, den die b-api weiterreicht (D105)
-    B_API_PROVIDER: openai       # ohne Routing; mit der globalen Route (deploy/b-api/route-kompendium.json): router
-    # B_API_ROUTE: kompendium   # Name der Route, nur mit B_API_PROVIDER=router
-    B_API_MODEL: gpt-6-luna
+    B_API_KEY_SOURCE: delegation # Delegations-Token, das der Proxy der b-api mit forwardDelegation mitschickt (D117)
+    # B_API_DELEGATION_HEADER: X-...  # nur, wenn der Proxy-Eintrag einen delegationHeader nennt; sonst Authorization
+    B_API_PROVIDER: openai       # ohne Route: das Modell B_API_MODEL über /api/v1/llm/openai/
+    # B_API_ROUTE: kompendium   # steht eine Route drin, gilt sie (Router der b-api, D118); deploy/b-api/route-kompendium.json
+    B_API_MODEL: gpt-6-luna      # mit Route: die Parameterfamilie, die der Dienst schickt
     RATE_LIMIT: "0"              # die b-api begrenzt je Schlüssel (D104)
     UI_ENABLED: "false"
     WLO_CACHE_PATH: /tmp/wlo_cache.db   # je Pod im emptyDir /tmp: kein SQLite-Schreiben über ein geteiltes Volume
@@ -142,8 +143,8 @@ api:
     API_DOCS_ENABLED: "true"     # /openapi.json für die b-api und den Produktkatalog
     EDU_SHARING_BASE_URL: https://redaktion.openeduhub.net/edu-sharing/rest
     # Leer folgt die b-api dem Repository (redaktion -> b-api.prod, staging -> b-api.staging). Sie muss die Instanz
-    # sein, deren Proxy die Schlüssel weiterreicht: ein Schlüssel der Staging-b-api gegen die Produktion gibt 401, und
-    # jede Anfrage fiele still auf llm-free zurück (D106).
+    # sein, deren Proxy die Tokens ausstellt: ein Token der Staging-b-api gegen die Produktion gibt 401, und jede
+    # Anfrage fiele still auf llm-free zurück (D106).
     B_API_BASE_URL: https://b-api.prod.openeduhub.net
   ## @param api.extraEnv Weitere Variablen der API als EnvVar-Liste (z. B. mit valueFrom)
   extraEnv: []
@@ -152,7 +153,7 @@ api:
     existingSecret: kompendium-secrets
     ## @param api.secrets.keys Je Schlüssel eine Variable per secretKeyRef mit optional: true. Ein gesetztes Token braucht mindestens 16 Zeichen (openssl rand -hex 32), sonst startet der Container nicht
     keys:
-      - B_API_KEY                # bei B_API_KEY_SOURCE=request nur für Anfragen ohne eigenen Schlüssel
+      # B_API_KEY nur ohne b-api davor (B_API_KEY_SOURCE=env); mit delegation bleibt er unbenutzt (D117)
       - API_KEYS                 # hinter dem Proxy der b-api leer lassen
       - ADMIN_TOKEN              # leer lassen: die Admin-Pfade schreiben auf die Volumes, die die API hier nur liest
       - METRICS_TOKEN            # empfohlen auch im Cluster (betrieb.md); dann auch im serviceMonitor
@@ -426,8 +427,8 @@ ingress:
 # Namespace; geht sie über den Ingress, kommt der Verkehr aus dem Namespace des Ingress-Controllers: diesen in
 # publicFrom nennen. Ein leeres publicFrom oder internalFrom sperrt den Port ganz.
 networkPolicy:
-  ## @param networkPolicy.enabled Je Workload eine NetworkPolicy (API und jeder Updater)
-  enabled: true
+  ## @param networkPolicy.enabled Je Workload eine NetworkPolicy (API und jeder Updater). Aus, bis die Plattform die Namespaces von b-api, Ingress und Monitoring nennt; die Peers unten sind ein Beispiel (D120)
+  enabled: false
   ## @param networkPolicy.publicFrom Wer Port http (8000) erreichen darf (NetworkPolicyPeer-Liste)
   publicFrom:
     - namespaceSelector:

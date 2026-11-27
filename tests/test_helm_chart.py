@@ -120,7 +120,7 @@ def test_the_ingress_reaches_only_the_public_port() -> None:
 
 @needs_helm
 def test_the_network_policy_opens_each_port_to_its_own_callers_only() -> None:
-    policies = {component(doc): doc for doc in of_kind(render(), "NetworkPolicy")}
+    policies = {component(doc): doc for doc in of_kind(render("--set", "networkPolicy.enabled=true"), "NetworkPolicy")}
     api = policies.pop("api")["spec"]
 
     assert [rule["ports"] for rule in api["ingress"]] == [
@@ -203,6 +203,8 @@ def test_a_collector_of_spans_gets_its_endpoint_and_its_port_through_the_network
 
     docs = render(
         "--set",
+        "networkPolicy.enabled=true",
+        "--set",
         "tracing.otlpEndpoint=http://jaeger-collector.observability:4318",
         "--set",
         r"tracing.collectorTo[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=observability",
@@ -216,3 +218,31 @@ def test_a_collector_of_spans_gets_its_endpoint_and_its_port_through_the_network
     policy = next(doc for doc in of_kind(docs, "NetworkPolicy") if component(doc) == "api")
     rule = next(rule for rule in policy["spec"]["egress"] if rule["ports"][0]["port"] == 4318)
     assert rule["to"][0]["namespaceSelector"]["matchLabels"] == {"kubernetes.io/metadata.name": "observability"}
+
+
+@needs_helm
+def test_by_default_no_network_policy_guesses_the_namespaces_of_the_platform() -> None:
+    """A NetworkPolicy needs the namespaces of ingress and monitoring, which a chart cannot guess: off until the
+    platform names them (D120; guide for services, chapter 3)."""
+    assert of_kind(render(), "NetworkPolicy") == []
+
+
+@needs_helm
+def test_behind_the_b_api_the_api_passes_the_delegation_token_and_holds_no_key_of_its_own() -> None:
+    """D117: the chart runs behind the b-api's proxy, so the API takes the delegation token and B_API_KEY is no
+    secret it is given."""
+    docs = render()
+    api_env = next(
+        doc
+        for doc in of_kind(docs, "ConfigMap")
+        if doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api"
+    )["data"]
+    assert api_env["B_API_KEY_SOURCE"] == "delegation"
+    api = next(doc for doc in of_kind(docs, "Deployment") if component(doc) == "api")
+    secrets = [
+        entry["name"]
+        for container in pod_spec(api)["containers"]
+        for entry in container.get("env", [])
+        if "secretKeyRef" in entry.get("valueFrom", {})
+    ]
+    assert secrets and "B_API_KEY" not in secrets
