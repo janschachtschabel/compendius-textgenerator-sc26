@@ -10,6 +10,7 @@ deployment left)", each within 0.15 s; a model of another parameter family answe
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -23,7 +24,7 @@ from fastapi.testclient import TestClient
 from app.compendium.gateway import LlmGateway, LlmOptions
 from app.domain.requests import GenerateRequest
 from app.llm.budget import TokenBudget
-from app.llm.client import BApiClient, LlmError, LlmHeldBackError
+from app.llm.client import BApiClient, LlmError, LlmHeldBackError, parameter_family
 from app.main import create_app
 from app.service import CompendiumService
 from app.settings import Settings
@@ -119,9 +120,9 @@ def test_without_a_route_the_router_asks_for_the_route_named_like_the_model() ->
     assert client.route == "gpt-6-luna" and fake.bodies[0]["model"] == "gpt-6-luna"
 
 
-def test_the_other_providers_send_the_model_and_leave_a_route_aside() -> None:
+def test_without_a_route_the_other_providers_send_the_model() -> None:
     fake = FakeBApi()
-    client, _ = routed(fake, provider="openai")
+    client, _ = routed(fake, provider="openai", route="")
 
     client.chat(MESSAGES, max_output_tokens=50)
 
@@ -227,7 +228,7 @@ def test_the_router_says_once_which_model_answers(caplog: pytest.LogCaptureFixtu
 
 
 def test_a_model_answering_without_a_route_writes_no_such_line(caplog: pytest.LogCaptureFixture) -> None:
-    client, _ = routed(FakeBApi(), provider="openai")
+    client, _ = routed(FakeBApi(), provider="openai", route="")
 
     with caplog.at_level(logging.INFO, logger="app.llm.client"):
         client.chat(MESSAGES, max_output_tokens=10)
@@ -237,11 +238,36 @@ def test_a_model_answering_without_a_route_writes_no_such_line(caplog: pytest.Lo
 
 @pytest.mark.parametrize(
     ("provider", "route", "sent"),
-    [("router", "", "gpt-6-luna"), ("router", ROUTE, ROUTE), ("openai", ROUTE, ""), ("academiccloud", "", "")],
+    [
+        ("router", "", "gpt-6-luna"),
+        ("router", ROUTE, ROUTE),
+        ("openai", ROUTE, ROUTE),
+        ("academiccloud", ROUTE, ROUTE),
+        ("openai", "", ""),
+        ("academiccloud", "  ", ""),
+    ],
 )
 def test_the_settings_name_the_route_the_router_gets(provider: str, route: str, sent: str) -> None:
+    """A route, once set, is what the router gets, whatever B_API_PROVIDER says (D118)."""
     settings = Settings(_env_file=None, b_api_provider=provider, b_api_route=route)
     assert settings.b_api_route_name == sent
+
+
+@pytest.mark.parametrize(
+    ("provider", "route", "endpoint", "concurrency", "time_limit"),
+    [
+        ("openai", "", "openai", 20, 300),
+        ("academiccloud", "", "academiccloud", 2, 600),
+        ("academiccloud", ROUTE, "router", 20, 300),
+        ("router", "", "router", 20, 300),
+    ],
+)
+def test_endpoint_concurrency_and_time_limit_follow_the_endpoint_called(
+    provider: str, route: str, endpoint: str, concurrency: int, time_limit: int
+) -> None:
+    settings = Settings(_env_file=None, b_api_provider=provider, b_api_route=route)
+    assert settings.b_api_endpoint_provider == endpoint
+    assert (settings.llm_concurrency, settings.request_time_limit_s) == (concurrency, time_limit)
 
 
 def test_the_gateway_asks_the_router_for_the_configured_route(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -261,20 +287,36 @@ def test_the_gateway_asks_the_router_for_the_configured_route(tmp_path: Path, mo
     assert gateway.client.max_concurrency == 20, "the routes of the service bundle OpenAI models"
 
 
-def test_a_route_without_the_router_is_named_at_start(
+def test_a_route_wins_over_the_model_of_the_provider(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """B_API_ROUTE set: every call goes to the router with the route, B_API_PROVIDER aside (D118); B_API_MODEL still
+    names the family of the parameters."""
+    router = Router()
     monkeypatch.setattr(
         "app.wiring.BApiClient",
-        lambda *args, **kwargs: BApiClient(*args, transport=httpx.MockTransport(FakeBApi()), **kwargs),
+        lambda *args, **kwargs: BApiClient(*args, transport=httpx.MockTransport(router), **kwargs),
     )
     settings = make_settings([], tmp_path, llm_enabled=True, b_api_key="k", b_api_route=ROUTE)
 
     with caplog.at_level(logging.WARNING):
         gateway = build_llm(settings)
 
-    assert gateway is not None and gateway.client.route == ""
-    assert "B_API_ROUTE" in caplog.text and "B_API_PROVIDER=router" in caplog.text
+    assert gateway is not None and (gateway.client.route, gateway.client.provider) == (ROUTE, "router")
+    assert router.requests[0].url.path == "/api/v1/llm/router/models"
+    assert "has no effect" not in caplog.text
+
+
+def test_without_a_route_the_model_goes_to_its_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeBApi()
+    monkeypatch.setattr(
+        "app.wiring.BApiClient",
+        lambda *args, **kwargs: BApiClient(*args, transport=httpx.MockTransport(fake), **kwargs),
+    )
+    gateway = build_llm(make_settings([], tmp_path, llm_enabled=True, b_api_key="k"))
+
+    assert gateway is not None and (gateway.client.route, gateway.client.provider) == ("", "openai")
+    assert fake.requests[0].url.path == "/api/v1/llm/openai/models"
 
 
 def routed_gateway(transport: Callable[[httpx.Request], httpx.Response]) -> LlmGateway:
@@ -562,3 +604,13 @@ def test_an_answer_behind_a_route_without_its_model_names_none(caplog: pytest.Lo
 
     assert result.model == "unbekannt"
     assert any("answers with unbekannt" in line for line in client_lines(caplog))
+
+
+def test_the_route_proposed_for_the_b_api_holds_only_models_of_the_service_s_family() -> None:
+    """The service sends the parameters of B_API_MODEL to every deployment of its route: a model of another family
+    answers each call with a 400 (D118; the Qwen stages of the first proposal were struck on 2026-11-26)."""
+    route = json.loads((Path(__file__).resolve().parents[1] / "deploy/b-api/route-kompendium.json").read_text("utf-8"))
+    models = [deployment["upstreamModel"] for deployment in route["deployments"]]
+    assert {parameter_family(model) for model in models} == {parameter_family("gpt-6-luna")}
+    assert route["maxAttempts"] == len(models)
+    assert sorted(d["priorityTier"] for d in route["deployments"]) == list(range(len(models)))

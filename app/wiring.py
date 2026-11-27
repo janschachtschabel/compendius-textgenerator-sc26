@@ -17,7 +17,6 @@ from app.llm.budget import TokenBudget
 from app.llm.client import NO_DELEGATION, NO_KEY, BApiClient, is_reasoning_model, parameter_family
 from app.llm.deadline import MIN_CALL_S
 from app.llm.prompts import PROMPTS
-from app.llm.routing import ROUTER
 from app.service import CompendiumService
 from app.settings import PROVIDER_REQUEST_TIMEOUT_S, Settings, b_api_for, parse_reasoning_efforts
 from app.sources.lehrplan.part import CurriculaBuilder
@@ -159,12 +158,7 @@ def warn_about_llm_settings(settings: Settings) -> None:
             "2026-09-29, S6)",
             settings.request_time_limit_s,
             MIN_CALL_S,
-            PROVIDER_REQUEST_TIMEOUT_S[settings.b_api_provider],
-        )
-    if settings.b_api_route and settings.b_api_provider != ROUTER:
-        log.warning(
-            "B_API_ROUTE=%r has no effect: only B_API_PROVIDER=router sends a route, to the b-api's router (D97)",
-            settings.b_api_route,
+            PROVIDER_REQUEST_TIMEOUT_S[settings.b_api_endpoint_provider],
         )
     route = settings.b_api_route_name
     if "/" in route and parameter_family(route) != parameter_family(settings.b_api_model):

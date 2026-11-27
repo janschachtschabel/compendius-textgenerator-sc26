@@ -13,7 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.requests import Preset
 from app.llm.credentials import KeySource
-from app.llm.routing import route_name
+from app.llm.routing import endpoint_provider, route_name
 
 Provider = Literal["openai", "academiccloud", "router"]
 FacetsLevel = Literal["minimal", "full"]
@@ -296,8 +296,11 @@ class Settings(BaseSettings):
     )
     b_api_route: str = Field(
         "",
-        description="Route the router gets with B_API_PROVIDER=router, in the field model (D97); empty takes a route "
-        "named like B_API_MODEL. provider/model reaches that model without a route, without falling back",
+        description="LLM route of the b-api (D97, D118): set, every LLM call goes to the router "
+        "(/api/v1/llm/router/...) with this name in the field model, whatever B_API_PROVIDER says, and B_API_MODEL "
+        "names the family of its parameters; empty, the model B_API_MODEL goes to B_API_PROVIDER "
+        "(/api/v1/llm/<provider>/...) - with B_API_PROVIDER=router to a route named like the model. provider/model "
+        "reaches that model without a route, without falling back",
     )
     b_api_response_cache: bool = Field(
         False,
@@ -479,14 +482,20 @@ class Settings(BaseSettings):
         """LLM_MAX_CONCURRENCY, else the provider's default."""
         if self.llm_max_concurrency is not None:
             return self.llm_max_concurrency
-        return PROVIDER_CONCURRENCY[self.b_api_provider]
+        return PROVIDER_CONCURRENCY[self.b_api_endpoint_provider]
 
     @property
     def request_time_limit_s(self) -> int:
         """REQUEST_TIMEOUT_S, else the provider's default."""
         if self.request_timeout_s is not None:
             return self.request_timeout_s
-        return PROVIDER_REQUEST_TIMEOUT_S[self.b_api_provider]
+        return PROVIDER_REQUEST_TIMEOUT_S[self.b_api_endpoint_provider]
+
+    @property
+    def b_api_endpoint_provider(self) -> str:
+        """The provider part of the URL the LLM calls go to: router once B_API_ROUTE is set (D118), else
+        B_API_PROVIDER. Concurrency and time limit follow it: a route of the service bundles OpenAI models."""
+        return endpoint_provider(self.b_api_provider, self.b_api_route)
 
     @property
     def b_api_route_name(self) -> str:

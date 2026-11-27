@@ -34,7 +34,7 @@ from app.http_body import ACCEPT_ENCODING, UnreadableAnswerError, read_bounded
 from app.llm.budget import estimate_tokens
 from app.llm.credentials import X_API_KEY, RequestKey, own_key_only, request_key
 from app.llm.deadline import MIN_CALL_S, Deadline
-from app.llm.routing import ROUTER, family_hint, no_route, route_name, route_stop
+from app.llm.routing import ROUTER, endpoint_provider, family_hint, no_route, route_name, route_stop
 from app.tracing import outgoing_headers
 
 log = logging.getLogger(__name__)
@@ -227,7 +227,7 @@ class BApiClient:
         self._own_key_probing = False  # a probe after a stop on the own key: the calls with that key wait for it
         self._failures = 0  # failed attempts in a row over all calls
         self.base_url = base_url.rstrip("/")
-        self.provider = provider
+        self.provider = endpoint_provider(provider, route)  # router once a route is set (D118)
         self.model = model
         # The route the router gets; without one a route named like the model, the b-api's way to switch without an
         # outage. The other providers take the model itself (D97)

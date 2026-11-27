@@ -20,11 +20,17 @@ _ATTEMPT = re.compile(r":([A-Z][A-Z_]*) \(HTTP \d{3}\)")  # the cause of one att
 
 
 def route_name(provider: str, model: str, route: str) -> str:
-    """The route the router gets: ``route``, else one named like ``model``, the b-api's way to switch without an
-    outage; "" for the other providers, which take the model itself."""
-    if provider != ROUTER:
-        return ""
-    return route.strip() or model
+    """The route the router gets: ``route`` whenever one is set, whatever the provider (D118); with the provider
+    ``router`` and no route one named like ``model``, the b-api's way to switch without an outage; "" otherwise, where
+    the provider takes the model itself."""
+    if route.strip():
+        return route.strip()
+    return model if provider == ROUTER else ""
+
+
+def endpoint_provider(provider: str, route: str) -> str:
+    """The provider part of the URL the service calls: ``router`` once a route is set (D118), else ``provider``."""
+    return ROUTER if route.strip() else provider
 
 
 def no_route(status: int, text: str) -> bool:
