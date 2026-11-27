@@ -1,6 +1,6 @@
 # Technischer Service-Steckbrief
 
-[Übergabe](README.md) · Stand 27.11.2026 · Release 2.28.1 · Vorlage „Technischer Service-Steckbrief“ von Team 6.
+[Übergabe](README.md) · Stand 27.11.2026 · Release 2.28.2 · Vorlage „Technischer Service-Steckbrief“ von Team 6.
 Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Dienste](leitfaden-dienste.md).
 
 | | |
@@ -20,7 +20,7 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 | Kurzbeschreibung | gleich `info.summary` der OpenAPI: „Erstellt zu einem Thema einen kompendialen Text für Lehrende und Lernende: Weltwissen aus Wikipedia und Klexikon, Bezüge zu den Lehrplänen der Länder und die Materialien einer WLO-Sammlung, jede Aussage mit ihrer Quelle.“ | erfüllt |
 | Repository-Link | GitLab (Produktion): `scm.edu-sharing.com/edu-sharing/projects/wlo/compendious-text-generator` · GitHub (Entwicklung): [compendius-textgenerator-sc26](https://github.com/janschachtschabel/compendius-textgenerator-sc26) | erfüllt |
 | OpenAPI Spec | `GET /openapi.json`, lesbar unter `/docs`, Beispiele je Endpunkt | erfüllt |
-| Pipeline und Git-Tags | Tag `vX.Y.Z` → Image `:X.Y.Z` und Helm-Chart `X.Y.Z` (GitHub Actions); aktuell `v2.28.1` | erfüllt |
+| Pipeline und Git-Tags | Tag `vX.Y.Z` → Image `:X.Y.Z` und Helm-Chart `X.Y.Z` (GitHub Actions); aktuell `v2.28.2` | erfüllt |
 | Endpunkte | Port **8000**: `/api/v2/…`, `/docs` · Port **9000**: `/health`, `/ready`, `/metrics` | erfüllt |
 | Header und Content-Types | Ein: `Authorization: Bearer` (Delegations-Token), B3 (`X-B3-*`, `b3`), `traceparent`, `tracestate`, `x-client-trace-id` · Aus: `X-Request-ID`, `X-B3-TraceId` · nur JSON · im Proxy-Eintrag freizugeben (siehe B-API) | erfüllt |
 | Asynchrone Job-Endpunkte | keine; synchron, Frist 300 s, Proxy-Timeout ≥ 330 s · begründet: Der Dienst ruft im Aufruf mit dem Delegations-Token die b-api (LLM), und das Token endet mit der Antwort; ein Job könnte nicht mehr zurückrufen (Leitfaden 1, 2.2). Im Standard 28 s, fünf zugleich bis 86 s | Abweichung begründet |

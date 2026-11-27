@@ -7,6 +7,14 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## 2.28.2 – 2026-11-27
+
+Nur Dokumentation: Der Leitfaden für Dienste liegt zusätzlich als helle HTML-Fassung in
+[docs/uebergabe/leitfaden-html/](docs/uebergabe/leitfaden-html/leitfaden-dienste.html), erzeugt mit
+`docs/uebergabe/leitfaden_html.py`. Der Code ist derselbe wie in 2.28.1.
+
+- **[Betrieb](docs/betrieb.md#updates):** nichts zu ändern.
+
 ## 2.28.1 – 2026-11-27
 
 Der Rauchtest des Images und die Beschreibung einer Alarmregel erwarteten für ein LLM-Profil ohne LLM noch 503; seit
