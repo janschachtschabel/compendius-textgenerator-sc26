@@ -43,16 +43,16 @@ ANSWERS: dict[str, tuple[Exception, int, Any]] = {
     "document": (DOCUMENT, 422, str(DOCUMENT)),
     "unplaced": (UNPLACED, 422, str(UNPLACED)),
     "matcher": (UnknownMatcherError("quux"), 422, "Unbekannte Matching-Strategie: quux"),
-    "llm": (LlmNotConfiguredError("LLM_ENABLED ist nicht aktiv"), 503, "LLM_ENABLED ist nicht aktiv"),
+    "llm": (LlmNotConfiguredError("LLM_ENABLED ist nicht aktiv"), 422, "LLM_ENABLED ist nicht aktiv"),
     "parts": (
         PartsUnavailableError("Teil 3 braucht collection_id"),
-        503,
+        422,
         "Kein angefragter Teil ist erzeugbar: Teil 3 braucht collection_id",
     ),
     "address": (RepositoryNotAllowedError("nicht erlaubt: evil.test"), 422, "nicht erlaubt: evil.test"),
     "node": (NodeNotFoundError("Knoten x fehlt in repo.test"), 404, "Knoten x fehlt in repo.test"),
     "collection": (CollectionNotFoundError("Sammlung y fehlt in repo.test"), 404, "Sammlung y fehlt in repo.test"),
-    "no_repository": (RepositoryUnavailableError("Kein Repository konfiguriert"), 503, "Kein Repository konfiguriert"),
+    "no_repository": (RepositoryUnavailableError("Kein Repository konfiguriert"), 422, "Kein Repository konfiguriert"),
     "repository": (EduSharingError("repo.test antwortet 500"), 502, "repo.test antwortet 500"),
 }
 
@@ -79,12 +79,12 @@ def test_an_error_of_the_service_gets_its_answer_from_any_route(client: TestClie
     _error, status, detail = ANSWERS[kind]
     response = client.get(f"/probe/{kind}")
     assert response.status_code == status, response.text
-    assert response.json() == {"detail": detail}
+    assert response.json() == {"detail": detail, "trace_id": response.headers["x-b3-traceid"]}  # D119
     assert response.headers["x-request-id"]  # the answer still carries the id to quote
 
 
 def test_a_refused_compendium_still_says_so_in_the_log(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
-    """docs/betrieb.md sends the operator to this line for the 503 of a part the server cannot make."""
+    """docs/betrieb.md sends the operator to this line for the 422 of a part the server cannot make (D119)."""
     with caplog.at_level("WARNING"):
         client.get("/probe/parts")
     assert "compendium request refused: Teil 3 braucht collection_id" in caplog.text

@@ -23,6 +23,7 @@ from fastapi.utils import is_body_allowed_for_status_code
 from starlette.exceptions import HTTPException
 
 from app.domain.caller_values import cut
+from app.tracing import trace_id
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,15 @@ MAX_PROBLEMS = 20  # problems a 422 names; one more counts the rest
 FASTAPI_UNPARSED_BODY = "There was an error parsing the body"
 UNREADABLE_BODY = "Der Anfragekörper ist kein lesbares JSON"
 UNREADABLE_BECAUSE = {UnicodeDecodeError: "kein gültiges UTF-8", RecursionError: "zu tief verschachtelt"}
+
+
+def error_body(detail: Any) -> dict[str, Any]:
+    """The JSON of an error answer: ``detail``, and the trace of the request (D119) - the value of the header
+    X-B3-TraceId and of the log lines, which reaches the caller even where a proxy drops that header."""
+    body: dict[str, Any] = {"detail": detail}
+    if (trace := trace_id()) is not None:
+        body["trace_id"] = trace
+    return body
 
 
 class JsonResponse(JSONResponse):
@@ -61,7 +71,7 @@ async def http_error(request: Request, exc: Exception) -> Response:
     headers = getattr(error, "headers", None)
     if not is_body_allowed_for_status_code(error.status_code):
         return Response(status_code=error.status_code, headers=headers)
-    return JsonResponse({"detail": error.detail}, status_code=error.status_code, headers=headers)
+    return JsonResponse(error_body(error.detail), status_code=error.status_code, headers=headers)
 
 
 async def validation_error(request: Request, exc: Exception) -> Response:
@@ -77,14 +87,14 @@ async def validation_error(request: Request, exc: Exception) -> Response:
                 "ctx": {"omitted": omitted},
             }
         )
-    return JsonResponse({"detail": jsonable_encoder(kept)}, status_code=422)
+    return JsonResponse(error_body(jsonable_encoder(kept)), status_code=422)
 
 
 def _unreadable_body(cause: BaseException | None) -> Response:
     """The 422 json_invalid of a body FastAPI could not decode, with why (the exception it raised from)."""
     reason = next((text for kind, text in UNREADABLE_BECAUSE.items() if isinstance(cause, kind)), "nicht lesbar")
     problem = {"type": "json_invalid", "loc": ["body"], "msg": UNREADABLE_BODY, "ctx": {"error": reason}}
-    return JsonResponse({"detail": [problem]}, status_code=422)
+    return JsonResponse(error_body([problem]), status_code=422)
 
 
 def _problem(error: Mapping[str, Any]) -> dict[str, Any]:

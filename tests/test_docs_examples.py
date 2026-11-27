@@ -56,7 +56,10 @@ def test_every_documented_example_is_a_request_the_endpoint_takes(client: TestCl
     assert examples, f"{path} shows no example, so /docs invents one from the field names"
     for name, example in examples.items():
         response = client.post(path, json=example)
-        assert response.status_code != 422, f"example {name!r} of {path} is refused: {response.text[:300]}"
+        # The test server has no LLM: an example of a profile with one is a valid request this server cannot run,
+        # a 422 that says so since D119 (a 503 before). Any other 422 refuses the example itself
+        refused = response.status_code == 422 and "braucht ein LLM" not in response.text
+        assert not refused, f"example {name!r} of {path} is refused: {response.text[:300]}"
 
 
 @pytest.mark.parametrize("path", STARTING_POINTS)

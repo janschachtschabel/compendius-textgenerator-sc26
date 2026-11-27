@@ -97,7 +97,7 @@ def test_the_best_quality_profiles_choose_from_a_budget_of_their_own(
 def test_the_rules_choose_unless_the_llm_is_asked_for_which_needs_one(client: TestClient) -> None:
     assert client.post("/api/v2/knowledge", json={"topic": "Optik"}).json()["article_choice"] is None
     asked = client.post("/api/v2/knowledge", json={"topic": "Optik", "article_choice": "llm"})
-    assert asked.status_code == 503 and "article_choice=llm" in asked.json()["detail"]
+    assert asked.status_code == 422 and "article_choice=llm" in asked.json()["detail"]
 
 
 def test_the_text_is_capped_and_says_so(client: TestClient) -> None:

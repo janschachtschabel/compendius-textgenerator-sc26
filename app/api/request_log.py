@@ -25,7 +25,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.routing import BaseRoute, Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.errors import JsonResponse
+from app.api.errors import JsonResponse, error_body
 from app.api.internal_port import REFUSED_INTERNAL
 from app.api.metrics import METRICS_PATH
 from app.api.paths import route_path
@@ -104,7 +104,7 @@ class RequestLog:
             # the path as the line of the request has it: decoded, %0A would break the line and forge one
             log.exception("unhandled error in %s %s: %s", scope["method"], _target(scope), cause)
             if not answered:  # an answer begun cannot be taken back; the connection ends with it
-                content = {"detail": INTERNAL_ERROR, "request_id": request_id}
+                content = {**error_body(INTERNAL_ERROR), "request_id": request_id}
                 await JsonResponse(content, status_code=500)(scope, receive, named)
         finally:
             route = self._record(scope, status, time.perf_counter() - started)

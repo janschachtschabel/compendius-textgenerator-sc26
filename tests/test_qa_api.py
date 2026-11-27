@@ -90,12 +90,12 @@ def test_the_llm_writes_the_pairs_when_it_is_asked_and_available(with_llm: TestC
     assert [pair["question"] for pair in body["pairs"]] == ["Was ist Licht?", "Was ist Optik?"]
 
 
-def test_the_llm_method_without_a_configured_llm_is_a_503(client: TestClient) -> None:
+def test_the_llm_method_without_a_configured_llm_is_a_422(client: TestClient) -> None:
     """D53: no b-api is configured in the tests; asking for it is refused instead of answered by the templates."""
     profiles = ("best-quality", "best-quality-generated", "best-coverage-generated")
     for asked in ({"method": "llm"}, *({"preset": preset} for preset in profiles)):
         answer = client.post("/api/v2/qa", json={"text": TEXT, **asked})
-        assert answer.status_code == 503 and "method=llm" in answer.json()["detail"], asked
+        assert answer.status_code == 422 and "method=llm" in answer.json()["detail"], asked
 
 
 def test_the_profile_picks_the_method_and_a_method_the_request_sets_wins(client: TestClient) -> None:
@@ -602,7 +602,7 @@ def test_an_llm_is_asked_for_only_where_the_pairs_or_the_article_of_a_node_need_
     assert "method=llm" in refused and "article_choice" not in refused
     node = TestClient(with_fake_repository(build(settings)))
     refused = node.post("/api/v2/qa", json={"node_id": EXAM, "preset": "balanced"})
-    assert refused.status_code == 503
+    assert refused.status_code == 422
     assert "article_choice=llm" in refused.json()["detail"] and "Profil balanced" in refused.json()["detail"]
 
 

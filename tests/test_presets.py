@@ -5,8 +5,8 @@ assign the paragraphs; best-quality lets it assign them as well; best-quality-ge
 completes the text from the model's own knowledge, marked as such, and rewrites it to read well. Jan, 2026-10-01
 (D69): a fifth, best-coverage-generated, writes every block about the topic as asked, from the model's own knowledge
 where the sources say nothing. balanced is the default (PRESET_DEFAULT). A switch the request sets wins over the
-profile. What needs an LLM on a server without one (LLM_ENABLED, B_API_KEY) is refused with a 503 that says so,
-instead of quietly running the rules.
+profile. What needs an LLM on a server without one (LLM_ENABLED, B_API_KEY) is refused with a 422 that says so
+(D119; a 503 before), instead of quietly running the rules.
 """
 
 from __future__ import annotations
@@ -167,20 +167,20 @@ def test_without_an_llm_a_request_without_a_profile_runs_llm_free(sample_zims: d
         named = client.post("/api/v2/compendium", json={"topic": "Optik", "parts": ["world"], "preset": "balanced"})
         knowledge = client.post("/api/v2/knowledge", json={"topic": "Optik"})
     assert bare.status_code == 200 and bare.json()["audit"]["preset"] == "llm-free"
-    assert named.status_code == 503 and "Profil balanced" in named.json()["detail"]
+    assert named.status_code == 422 and "Profil balanced" in named.json()["detail"]
     assert knowledge.status_code == 200 and knowledge.json()["article_choice"] is None  # the rules chose, no LLM block
 
 
 def test_a_switch_without_a_profile_is_refused_for_the_missing_llm_not_for_preset_default(
     sample_zims: dict[str, Path], tmp_path: Path
 ) -> None:
-    """D68: without an LLM a request without a profile runs llm-free whatever PRESET_DEFAULT says, so the 503 for a
+    """D68: without an LLM a request without a profile runs llm-free whatever PRESET_DEFAULT says, so the 422 for a
     switch the request names blames the missing LLM. It said "Standardprofil llm-free (PRESET_DEFAULT)" while
     PRESET_DEFAULT was balanced, and told the caller to choose llm-free, the profile it already had."""
     with TestClient(create_app(make_settings(sample_zims.values(), tmp_path, preset_default="balanced"))) as client:
         refused = client.post("/api/v2/compendium", json={"topic": "Optik", "parts": ["world"], "extraction": "llm"})
     detail = refused.json()["detail"]
-    assert refused.status_code == 503 and "extraction=llm" in detail and "LLM_ENABLED" in detail
+    assert refused.status_code == 422 and "extraction=llm" in detail and "LLM_ENABLED" in detail
     assert "PRESET_DEFAULT" not in detail and "ohne LLM gilt llm-free" in detail
     assert "Profil llm-free wählen" not in detail
 
@@ -188,7 +188,7 @@ def test_a_switch_without_a_profile_is_refused_for_the_missing_llm_not_for_prese
 def test_the_refusal_names_the_part_of_the_llm_that_is_missing(
     service: CompendiumService, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """LLM_ENABLED with an empty B_API_KEY leaves the service without an LLM as well; the 503 said LLM_ENABLED was
+    """LLM_ENABLED with an empty B_API_KEY leaves the service without an LLM as well; the refusal said LLM_ENABLED was
     not active, the one setting that was right."""
     keyless = service.settings.model_copy(update={"llm_enabled": True, "b_api_key": ""})
     monkeypatch.setattr(service, "settings", keyless)
@@ -228,14 +228,14 @@ def test_the_knowledge_endpoint_refuses_an_llm_profile_without_an_llm(settings: 
     with TestClient(create_app(settings)) as client:
         refused = client.post("/api/v2/knowledge", json={"topic": "Optik", "preset": "balanced"})
         free = client.post("/api/v2/knowledge", json={"topic": "Optik"})
-    assert refused.status_code == 503 and "LLM_ENABLED" in refused.json()["detail"]
+    assert refused.status_code == 422 and "LLM_ENABLED" in refused.json()["detail"]
     assert free.status_code == 200
 
 
 def test_the_knowledge_endpoint_refuses_the_thorough_choice_without_an_llm(settings: Settings) -> None:
     with TestClient(create_app(settings)) as client:
         refused = client.post("/api/v2/knowledge", json={"topic": "Optik", "article_choice": "llm-thorough"})
-    assert refused.status_code == 503 and "article_choice=llm-thorough" in refused.json()["detail"]
+    assert refused.status_code == 422 and "article_choice=llm-thorough" in refused.json()["detail"]
 
 
 def test_the_cli_takes_the_preset(

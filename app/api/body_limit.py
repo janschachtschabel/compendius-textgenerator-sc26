@@ -15,7 +15,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.errors import JsonResponse
+from app.api.errors import JsonResponse, error_body
 from app.api.paths import route_path
 from app.domain.requests import EXISTING_MARKDOWN_MAX_CHARS
 
@@ -53,7 +53,7 @@ class BodySizeLimit:
             bound = max(bound, LARGE_BODY_BYTES)
         declared = _declared_length(scope)
         if declared is not None and declared > bound:
-            response = JsonResponse({"detail": too_large(bound)}, status_code=413, headers=CLOSE)
+            response = JsonResponse(error_body(too_large(bound)), status_code=413, headers=CLOSE)
             await response(scope, receive, send)
             return
         received = 0

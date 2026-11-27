@@ -10,15 +10,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.domain.models import Resolution
+
+TRACE_ID_HELP = "The trace of the request, as the header X-B3-TraceId and the log lines name it (D119)"
 
 
 class Refusal(BaseModel):
     """Why the request is refused, in German."""
 
     detail: str
+    trace_id: str | None = Field(None, description=TRACE_ID_HELP)
 
 
 class Problem(BaseModel):
@@ -34,6 +37,7 @@ class Invalid(BaseModel):
     """The values that failed validation, or the text of one the route checks itself."""
 
     detail: list[Problem] | str
+    trace_id: str | None = Field(None, description=TRACE_ID_HELP)
 
 
 class TopicMissing(BaseModel):
@@ -49,6 +53,7 @@ class NotFound(BaseModel):
     """A topic with its resolution, or the text that names the unknown template, node, collection, archive or file."""
 
     detail: TopicMissing | str
+    trace_id: str | None = Field(None, description=TRACE_ID_HELP)
 
 
 RESPONSES: dict[int, dict[str, Any]] = {
@@ -74,7 +79,8 @@ RESPONSES: dict[int, dict[str, Any]] = {
     422: {
         "model": Invalid,
         "description": "A value the request may not have, or a combination it may not make; a body that is no "
-        "readable JSON (truncated, not UTF-8, nested too deep) is the problem json_invalid",
+        "readable JSON (truncated, not UTF-8, nested too deep) is the problem json_invalid; what this server cannot "
+        "do as it is configured - no LLM, no repository, no requested part it can make (D119)",
     },
     429: {
         "model": Refusal,
@@ -84,8 +90,7 @@ RESPONSES: dict[int, dict[str, Any]] = {
     502: {"model": Refusal, "description": "The edu-sharing repository or the Kiwix catalog failed"},
     503: {
         "model": Refusal,
-        "description": "Not possible on this server now: no archives loaded, no LLM or no repository configured, or no "
-        "requested part can be made",
+        "description": "Not possible on this server for now: the archives not loaded yet; worth a retry later",
     },
 }
 

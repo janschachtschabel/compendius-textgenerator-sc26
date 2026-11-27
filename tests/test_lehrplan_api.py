@@ -171,7 +171,7 @@ def test_an_element_the_llm_rates_fitting_comes_back_with_its_note(
     ]
 
 
-def test_a_profile_that_needs_an_llm_is_a_503_on_a_server_without_one(
+def test_a_profile_that_needs_an_llm_is_a_422_on_a_server_without_one(
     sample_zims: dict[str, Path], tmp_path: Path
 ) -> None:
     """As a compendium (D53): refused instead of quietly running the rules. The words alone need no article, so
@@ -184,9 +184,9 @@ def test_a_profile_that_needs_an_llm_is_a_503_on_a_server_without_one(
         topic = client.get(SEARCH, params={"q": "Optik", "mode": "topic", "preset": "balanced"})
         words = client.get(SEARCH, params={"q": "Optik", "preset": "balanced"})
     assert free.status_code == 200 and free.json()["preset"] == "llm-free" and free.json()["llm"] is None
-    assert best.status_code == 503 and "curriculum_check=llm" in best.json()["detail"]
-    assert checked.status_code == 503 and "curriculum_check=llm" in checked.json()["detail"]
-    assert topic.status_code == 503 and "article_choice=llm" in topic.json()["detail"]
+    assert best.status_code == 422 and "curriculum_check=llm" in best.json()["detail"]
+    assert checked.status_code == 422 and "curriculum_check=llm" in checked.json()["detail"]
+    assert topic.status_code == 422 and "article_choice=llm" in topic.json()["detail"]
     assert words.status_code == 200 and words.json()["preset"] == "balanced"
 
 

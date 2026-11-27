@@ -14,7 +14,7 @@ from typing import Any, cast
 
 from fastapi import Request, Response
 
-from app.api.errors import JsonResponse
+from app.api.errors import JsonResponse, error_body
 from app.compendium.errors import (
     LlmNotConfiguredError,
     PartsUnavailableError,
@@ -41,7 +41,7 @@ def _answer(status: int, detail: Callable[[Exception], Any] = str, failure: str 
     async def answer(request: Request, exc: Exception) -> Response:
         if failure is not None:
             log.warning("%s: %s", failure, exc)
-        return JsonResponse({"detail": detail(exc)}, status_code=status)
+        return JsonResponse(error_body(detail(exc)), status_code=status)
 
     return answer
 
@@ -62,8 +62,9 @@ DOMAIN_ERRORS: dict[type[Exception], Handler] = {
     UnplacedSectionsError: _answer(422),
     UnknownMatcherError: _answer(422, lambda exc: f"Unbekannte Matching-Strategie: {exc}"),
     EduSharingError: _answer(502, failure="repository failed"),
-    LlmNotConfiguredError: _answer(503, failure="request refused"),
-    RepositoryUnavailableError: _answer(503, failure="request refused"),
-    # A gap in the configuration that no retry fixes; the log keeps it apart from missing archives (docs/betrieb.md)
-    PartsUnavailableError: _answer(503, _no_part, failure="compendium request refused"),
+    # Gaps in the configuration of this server that no retry fixes: a 422, never the 503 clients retry (D119; guide
+    # for services, chapter 1). The log keeps them apart from missing archives (docs/betrieb.md)
+    LlmNotConfiguredError: _answer(422, failure="request refused"),
+    RepositoryUnavailableError: _answer(422, failure="request refused"),
+    PartsUnavailableError: _answer(422, _no_part, failure="compendium request refused"),
 }

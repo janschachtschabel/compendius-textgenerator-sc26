@@ -168,7 +168,7 @@ def test_a_material_as_node_gets_no_part_3(client: TestClient) -> None:
     assert client.post("/api/v2/compendium", json=body).json()["parts_status"]["collection"] == "unavailable"
 
     alone = client.post("/api/v2/compendium", json={"node_id": MATERIAL, "parts": ["collection"]})
-    assert alone.status_code == 503 and "Sammlung" in alone.text, alone.text[:300]
+    assert alone.status_code == 422 and "Sammlung" in alone.text, alone.text[:300]
 
 
 def test_a_collection_of_another_repository_gets_no_part_3(sample_zims: dict[str, Path], tmp_path: Path) -> None:
@@ -377,7 +377,7 @@ NODE_ENDPOINTS["/api/v2/entities"] = {}
 def test_every_endpoint_names_the_failures_of_a_node_alike(
     settings: Settings, sample_zims: dict[str, Path], tmp_path: Path, path: str
 ) -> None:
-    """Refused address 422, unknown node 404, failing repository 502, none configured and none named 503."""
+    """Refused address 422, unknown node 404, failing repository 502, none configured and none named 422 (D119)."""
     body = NODE_ENDPOINTS[path]
     working = TestClient(with_fake_repository(create_app(settings)))
     refused = working.post(path, json={**body, "node_id": MATERIAL, "repository": "https://example.org"})
@@ -386,7 +386,7 @@ def test_every_endpoint_names_the_failures_of_a_node_alike(
     failing = TestClient(with_fake_repository(create_app(settings), FakeRepository(fail=True)))
     assert failing.post(path, json={**body, "node_id": MATERIAL}).status_code == 502
     unconfigured = make_settings(sample_zims.values(), tmp_path / "state", edu_sharing_base_url="")
-    assert TestClient(create_app(unconfigured)).post(path, json={**body, "node_id": MATERIAL}).status_code == 503
+    assert TestClient(create_app(unconfigured)).post(path, json={**body, "node_id": MATERIAL}).status_code == 422
 
 
 # What each endpoint takes besides a node: a repository alone must be refused for its own reason
@@ -482,7 +482,7 @@ def test_a_collection_without_a_configured_repository_is_named_not_hidden(
     vanished without a word (review of 2026-09-25)."""
     client = TestClient(create_app(make_settings(sample_zims.values(), tmp_path / "state", edu_sharing_base_url="")))
     alone = client.post("/api/v2/compendium", json={"collection_id": OPTIK, "parts": ["world"]})
-    assert alone.status_code == 503 and "EDU_SHARING_BASE_URL" in alone.text
+    assert alone.status_code == 422 and "EDU_SHARING_BASE_URL" in alone.text
     body = {"topic": "Optik", "knowledge_collection_id": OPTIK, "parts": ["world"]}
     knowledge = client.post("/api/v2/compendium", json=body).json()["audit"]["knowledge"]
     assert knowledge["sources"] == 0 and "EDU_SHARING_BASE_URL" in knowledge["error"]

@@ -156,10 +156,10 @@ def test_without_linking_the_names_of_the_llm_come_unchecked(with_llm: tuple[Tes
     assert "llm" in body["note"] and "ungeprüft" in body["note"]
 
 
-def test_llm_ways_on_a_server_without_an_llm_are_a_503(client: TestClient) -> None:
+def test_llm_ways_on_a_server_without_an_llm_are_a_422(client: TestClient) -> None:
     for fields in ({"methods": ["llm"]}, {"link_check": "llm"}, {"preset": "balanced"}):
         response = client.post("/api/v2/entities", json={"text": TEXT, **fields})
-        assert response.status_code == 503, fields
+        assert response.status_code == 422, fields
         assert "llm-free" in response.json()["detail"]
 
 
@@ -175,7 +175,7 @@ def test_without_a_preset_and_without_an_llm_the_rules_recognise(sample_zims: di
     bare = client.post("/api/v2/entities", json={"text": TEXT})
     assert bare.status_code == 200 and bare.json()["methods"] and "llm" not in bare.json()["methods"]
     refused = client.post("/api/v2/entities", json={"text": TEXT, "preset": "balanced"})
-    assert refused.status_code == 503 and "methods=llm" in refused.json()["detail"]
+    assert refused.status_code == 422 and "methods=llm" in refused.json()["detail"]
 
 
 # Found by the review of D62

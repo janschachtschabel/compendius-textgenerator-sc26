@@ -84,8 +84,9 @@ def test_templates_and_strategies(client: TestClient) -> None:
     assert status["missing_required"] == []
 
 
-def test_an_llm_switch_without_an_llm_is_a_503_that_names_it(client: TestClient) -> None:
-    """D53: a switch that needs an LLM on a server without one is refused, instead of running the rules unasked."""
+def test_an_llm_switch_without_an_llm_is_a_422_that_names_it(client: TestClient) -> None:
+    """D53: a switch that needs an LLM on a server without one is refused, instead of running the rules unasked; a
+    lasting gap of this server, so a 422 that no client retries, not a 503 (D119)."""
     payload = {
         "topic": "Optik",
         "extraction": "llm",
@@ -94,7 +95,7 @@ def test_an_llm_switch_without_an_llm_is_a_503_that_names_it(client: TestClient)
         "target_length": 8000,
     }
     response = client.post("/api/v2/compendium", json=payload)
-    assert response.status_code == 503
+    assert response.status_code == 422
     detail = response.json()["detail"]
     assert "LLM_ENABLED" in detail and "extraction=llm" in detail and "generation=llm-fast" in detail
     assert client.post("/api/v2/compendium", json={"topic": "Optik", "generation": "turbo"}).status_code == 422
@@ -287,14 +288,14 @@ def test_unknown_matcher_is_a_german_422(client: TestClient) -> None:
     assert response.json()["detail"] == "Unbekannte Matching-Strategie: gibtsnicht"
 
 
-def test_a_request_whose_parts_this_server_cannot_make_is_503(
+def test_a_request_whose_parts_this_server_cannot_make_is_422(
     sample_zims: dict[str, Path], tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     settings = make_settings(sample_zims.values(), tmp_path, edu_sharing_base_url="")
     payload = {"topic": "Optik", "collection_id": "9e7ae956-e9df-430f-bace-f3db4b910013", "parts": ["collection"]}
     with TestClient(create_app(settings)) as client, caplog.at_level("WARNING"):
         response = client.post("/api/v2/compendium", json=payload)
-    assert response.status_code == 503 and "EDU_SHARING_BASE_URL" in response.json()["detail"]
+    assert response.status_code == 422 and "EDU_SHARING_BASE_URL" in response.json()["detail"]
     # A permanent gap of the configuration, not missing archives: the log tells the operator which one
     assert "compendium request refused" in caplog.text
 
@@ -512,3 +513,11 @@ def test_the_markdown_carries_its_frontmatter_by_default(client: TestClient) -> 
     body = client.post("/api/v2/compendium", json={"topic": "Optik", "parts": ["world"]}).json()
     assert body["markdown"].startswith("---\n"), body["markdown"][:60]
     assert "ai_disclosure" in body["markdown"]
+
+
+def test_part_3_alone_without_a_repository_is_a_422(sample_zims: dict[str, Path], tmp_path: Path) -> None:
+    """No repository configured is a lasting gap of this server, not a passing outage (D119)."""
+    settings = make_settings(sample_zims.values(), tmp_path, edu_sharing_base_url="")
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/api/v2/collections/9e7ae956-e9df-430f-bace-f3db4b910013/overview")
+    assert response.status_code == 422 and "EDU_SHARING_BASE_URL" in response.json()["detail"]
