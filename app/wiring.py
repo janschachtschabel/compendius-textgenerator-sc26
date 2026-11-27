@@ -14,7 +14,7 @@ from pathlib import Path
 from app.compendium.gateway import LlmGateway, LlmOptions
 from app.knowledge.lexicon import HeadingLexicon
 from app.llm.budget import TokenBudget
-from app.llm.client import BApiClient, is_reasoning_model, parameter_family
+from app.llm.client import NO_DELEGATION, NO_KEY, BApiClient, is_reasoning_model, parameter_family
 from app.llm.deadline import MIN_CALL_S
 from app.llm.prompts import PROMPTS
 from app.llm.routing import ROUTER
@@ -119,20 +119,29 @@ def resolve_b_api(settings: Settings) -> str:
 
 
 def warn_about_request_keys(settings: Settings) -> None:
-    """What does not fit the keys of the requests (D105): settings the service keeps, named at start."""
+    """What does not fit the keys or tokens of the requests (D105, D117): settings the service keeps, named at
+    start."""
+    source = settings.b_api_key_source
     if settings.api_key_list:
         log.warning(
-            "B_API_KEY_SOURCE=request with API_KEYS set: X-API-Key stays the service's own key, so only Authorization "
+            "B_API_KEY_SOURCE=%s with API_KEYS set: X-API-Key stays the service's own key, so only Authorization "
             "brings a b-api key. Behind the b-api's proxy API_KEYS has to stay empty: the proxy passes on its caller's "
-            "b-api key, no key of this service"
+            "key or token, no key of this service, and every request without one is a 401",
+            source,
         )
     if settings.rate_limit:
         log.warning(
-            "B_API_KEY_SOURCE=request with RATE_LIMIT=%d: behind the b-api every request comes from its address, so "
+            "B_API_KEY_SOURCE=%s with RATE_LIMIT=%d: behind the b-api every request comes from its address, so "
             "the limit holds for all callers together; the b-api limits per key (D104)",
+            source,
             settings.rate_limit,
         )
-    if settings.b_api_key:
+    if settings.b_api_key and source == "delegation":
+        log.warning(
+            "B_API_KEY_SOURCE=delegation with B_API_KEY set: the key stays unused - behind the b-api's proxy every LLM "
+            "call carries the delegation token of its request, and a request without one runs without the LLM (D117)"
+        )
+    elif settings.b_api_key:
         log.info(
             "B_API_KEY_SOURCE=request: a request without a b-api key of its own spends B_API_KEY; the service belongs "
             "behind the b-api, out of direct reach (D105)"
@@ -165,12 +174,12 @@ def warn_about_llm_settings(settings: Settings) -> None:
             route,
             settings.b_api_model,
         )
-    if settings.b_api_key and not settings.api_key_list:
+    if settings.b_api_key and settings.b_api_key_source != "delegation" and not settings.api_key_list:
         log.warning(
             "API_KEYS empty: anyone who reaches the service spends the tokens of B_API_KEY, up to the limits the b-api "
             "sets for that key (D104)"
         )
-    if settings.b_api_key_source == "request":
+    if settings.b_api_key_source != "env":
         warn_about_request_keys(settings)
     if not is_reasoning_model(settings.b_api_model):
         return  # a classic model is sent neither
@@ -208,7 +217,7 @@ def build_llm(settings: Settings) -> LlmGateway | None:
     """The b-api gateway for the LLM switches (PLAN.md 7); off without LLM_ENABLED or without a key."""
     if not settings.llm_enabled:
         return None
-    if not settings.b_api_key and settings.b_api_key_source != "request":
+    if not settings.b_api_key and settings.b_api_key_source == "env":
         log.warning("LLM_ENABLED is set but B_API_KEY is empty; LLM requests fall back to the rule-based path")
         return None
     base_url = resolve_b_api(settings)
@@ -216,9 +225,11 @@ def build_llm(settings: Settings) -> LlmGateway | None:
         log.warning("LLM_ENABLED is set but no b-api address is known; LLM requests fall back to the rule-based path")
         return None
     warn_about_llm_settings(settings)
+    # Behind the proxy no key of the service ever goes out, whatever B_API_KEY says (D117)
+    delegation = settings.b_api_key_source == "delegation"
     client = BApiClient(
         base_url,
-        settings.b_api_key,
+        "" if delegation else settings.b_api_key,
         provider=settings.b_api_provider,
         model=settings.b_api_model,
         route=settings.b_api_route,
@@ -230,6 +241,7 @@ def build_llm(settings: Settings) -> LlmGateway | None:
         verbosity=settings.llm_verbosity,
         temperature=settings.llm_temperature,
         response_cache=settings.b_api_response_cache,
+        no_key=NO_DELEGATION if delegation else NO_KEY,
     )
     budget = TokenBudget(per_request=settings.llm_max_tokens_per_request)
     options = LlmOptions(
@@ -239,12 +251,14 @@ def build_llm(settings: Settings) -> LlmGateway | None:
         mark_unsupported=settings.llm_unsupported_sentences == "mark",
     )
     gateway = LlmGateway(client, budget, options)
-    if settings.b_api_key:
+    if client.has_own_key:
         gateway.check_model()  # warns only; an unavailable model means rule-based answers until it is back
     else:
         log.info(
-            "B_API_KEY_SOURCE=request without B_API_KEY: every LLM call carries the b-api key of its request, and no "
-            "model is checked at start (D105)"
+            "B_API_KEY_SOURCE=%s without a key of its own: every LLM call carries the %s of its request, and no model "
+            "is checked at start (D105, D117)",
+            settings.b_api_key_source,
+            "delegation token" if delegation else "b-api key",
         )
     return gateway
 

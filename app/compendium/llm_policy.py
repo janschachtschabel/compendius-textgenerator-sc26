@@ -47,7 +47,7 @@ class LlmPolicy:
             return
         if not self.settings.llm_enabled:
             missing = "LLM_ENABLED ist nicht aktiv"
-        elif not self.settings.b_api_key:
+        elif not self.settings.b_api_key and self.settings.b_api_key_source == "env":
             missing = "B_API_KEY ist leer"
         else:
             missing = "keine b-api-Adresse bekannt (B_API_BASE_URL, das Startlog nennt den Grund)"

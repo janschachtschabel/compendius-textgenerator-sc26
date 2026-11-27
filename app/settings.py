@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -11,6 +12,7 @@ from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.requests import Preset
+from app.llm.credentials import KeySource
 from app.llm.routing import route_name
 
 Provider = Literal["openai", "academiccloud", "router"]
@@ -83,6 +85,9 @@ def parse_reasoning_efforts(value: str) -> tuple[dict[str, str], list[str]]:
         else:
             malformed.append(entry)
     return efforts, malformed
+
+
+_HEADER_NAME = re.compile("[A-Za-z0-9-]+")
 
 
 class Settings(BaseSettings):
@@ -262,11 +267,19 @@ class Settings(BaseSettings):
         description="The service's own b-api key, sent as X-API-KEY header; with B_API_KEY_SOURCE=request only for a "
         "request that brings none",
     )
-    b_api_key_source: Literal["env", "request"] = Field(
+    b_api_key_source: KeySource = Field(
         "env",
-        description="Whose key the LLM calls carry (D105): env, the service's B_API_KEY; request, the key the b-api "
-        "passes on from its caller - Authorization, else X-API-Key (only Authorization while API_KEYS is set) - sent "
-        "back unchanged, and B_API_KEY for a request without one",
+        description="Whose key the LLM calls carry: env, the service's B_API_KEY, for a service the b-api does not "
+        "front; delegation (D117), behind the b-api's proxy with forwardDelegation, the delegation token of the "
+        "request (Authorization, or B_API_DELEGATION_HEADER) sent back unchanged, never X-API-Key and never "
+        "B_API_KEY - a request without a token runs without the LLM; request (D105, the b-api's former way), the "
+        "key the b-api passes on - Authorization, else X-API-Key (only Authorization while API_KEYS is set) - and "
+        "B_API_KEY for a request without one",
+    )
+    b_api_delegation_header: str = Field(
+        "",
+        description="With B_API_KEY_SOURCE=delegation: the header the b-api's proxy entry names as delegationHeader, "
+        "which carries the raw token; empty takes Authorization: Bearer, the b-api's default",
     )
     b_api_base_url: str = Field(
         "", description="b-api host, no path; empty takes the one belonging to EDU_SHARING_BASE_URL"
@@ -404,6 +417,14 @@ class Settings(BaseSettings):
         if level not in LOG_LEVELS:
             raise ValueError(f"LOG_LEVEL kennt nur {', '.join(LOG_LEVELS)}")
         return level
+
+    @field_validator("b_api_delegation_header")
+    @classmethod
+    def _header_name(cls, value: str) -> str:
+        name = value.strip()
+        if name and not _HEADER_NAME.fullmatch(name):
+            raise ValueError("B_API_DELEGATION_HEADER muss ein Header-Name sein (Buchstaben, Ziffern, Bindestrich)")
+        return name
 
     @field_validator("edu_sharing_base_url")
     @classmethod

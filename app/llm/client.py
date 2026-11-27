@@ -54,6 +54,10 @@ REFUSED_STATUSES = frozenset({401, 402, 403, 404})
 KEY_REFUSALS = frozenset({401, 402, 403})
 AUTH_SUSPEND_S = 600.0
 NO_KEY = "kein b-api-Schlüssel: die Anfrage brachte keinen (Authorization oder X-API-Key), und B_API_KEY ist leer"
+NO_DELEGATION = (
+    "kein Delegations-Token: die Anfrage kam nicht über den Proxy der b-api, oder dessen Eintrag hat "
+    "forwardDelegation nicht eingeschaltet"
+)
 HIGH_DEMAND = 3  # academiccloud reported demand 0 to 2 in normal operation (2026-09-17)
 MODEL_CHECK_TIMEOUT_S = 10.0  # the model list is a probe (start-up, health): one short attempt, no retries
 TRIP_TIMEOUT_S = 30.0  # a call cut short by the request deadline is no outage; half a minute of silence is
@@ -197,6 +201,7 @@ class BApiClient:
         verbosity: str = "low",
         temperature: float = 0.2,
         response_cache: bool = False,
+        no_key: str = NO_KEY,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
@@ -206,6 +211,8 @@ class BApiClient:
         if api_key and not _KEY_RE.match(api_key):  # never echo the value
             raise ValueError("B_API_KEY contains whitespace or non-printable characters")
         self._key = api_key
+        # why a call without any key cannot go out: NO_KEY, or NO_DELEGATION behind the proxy (D117)
+        self._no_key = no_key
         self._clock = clock
         self._jitter = jitter  # a draw in [0, 1): spreads a backoff between half and one and a half times its value
         self._state = threading.Lock()
@@ -275,7 +282,7 @@ class BApiClient:
         key = request_key()
         if key is not None:
             return key.refused
-        return None if self._key else NO_KEY
+        return None if self._key else self._no_key
 
     @property
     def chat_url(self) -> str:

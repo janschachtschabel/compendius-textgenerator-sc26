@@ -234,6 +234,8 @@ def _llm_target(settings: Settings) -> str:
         target = f"{settings.b_api_provider} {settings.b_api_model}"
     if settings.b_api_key_source == "request":
         target += ", the key of each request" + (", else B_API_KEY" if settings.b_api_key else "")
+    elif settings.b_api_key_source == "delegation":
+        target += ", the delegation token of each request (D117)"
     return target
 
 

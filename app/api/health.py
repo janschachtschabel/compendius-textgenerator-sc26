@@ -64,8 +64,10 @@ def _read_components(request: Request) -> dict[str, Any]:
             "available": False,
         }
     )
-    # whose key the calls carry (D105); a key itself never shows
-    key = {"source": settings.b_api_key_source, "own_key": bool(settings.b_api_key)}
+    # whose key the calls carry (D105); a key itself never shows. Behind the proxy none of the service's own goes out,
+    # set or not (D117)
+    own_key = bool(settings.b_api_key) and settings.b_api_key_source != "delegation"
+    key = {"source": settings.b_api_key_source, "own_key": own_key}
     llm_status = {**llm_status, "host": _host(settings.b_api_url), "key": key}
     curricula = getattr(request.app.state, "curricula", None)
     meta = curricula.store.meta() if curricula is not None else {}

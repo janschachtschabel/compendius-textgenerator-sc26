@@ -379,7 +379,9 @@ def test_a_request_without_any_key_runs_without_the_llm_and_says_why(
 def test_a_header_no_b_api_could_take_is_a_401(sample_zims: dict[str, Path], tmp_path: Path, b_api: FakeBApi) -> None:
     with TestClient(create_app(request_mode(sample_zims, tmp_path))) as client:
         answer = client.post(
-            "/api/v2/compendium", json={"topic": "Optik"}, headers={"Authorization": "Bearer " + "k" * 2000}
+            "/api/v2/compendium",
+            json={"topic": "Optik"},
+            headers={"Authorization": "Bearer " + "k" * (MAX_KEY_CHARS + 1)},
         )
     assert answer.status_code == 401 and "Authorization" in answer.json()["detail"]
 

@@ -20,11 +20,14 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import Literal
 
 AUTHORIZATION = "Authorization"
+KeySource = Literal["env", "request", "delegation"]
 X_API_KEY = "X-API-KEY"  # the b-api's name; HTTP headers ignore case, so the service's own X-API-Key is the same one
-# A b-api key had 36 characters, with "Bearer " 43; anything far longer is no key, and a header is caller input
-MAX_KEY_CHARS = 1024
+# A b-api key had 36 characters; its delegation tokens (bdt_, an encrypted JWE, D117) run to some hundred. Far longer
+# is none, and a header is caller input: 8 KiB, the size most proxies allow a header line
+MAX_KEY_CHARS = 8192
 # Shorter is no key: a caller's "a" would have blanked every a of the b-api's answer in the log (review of D105)
 MIN_TOKEN_CHARS = 16
 # Visible ASCII, spaces only inside: what an HTTP header carries unchanged. The b-api takes "Bearer <key>" and refuses
@@ -58,13 +61,28 @@ class RequestKey:
 _current: ContextVar[RequestKey | None] = ContextVar("b_api_request_key", default=None)
 
 
-def offered_key(headers: Mapping[str, str], *, own_x_api_key: bool = False) -> RequestKey | None:
-    """The b-api key a request brings: ``Authorization`` with a bearer token, else ``X-API-Key``; ``None`` without one.
+def offered_key(
+    headers: Mapping[str, str],
+    *,
+    own_x_api_key: bool = False,
+    mode: KeySource = "request",
+    delegation_header: str = "",
+) -> RequestKey | None:
+    """The b-api key a request brings, ``None`` without one.
 
-    ``own_x_api_key``: X-API-Key carries the service's own key (API_KEYS is set), so only Authorization can bring a
-    b-api key. Raises ``UnusableKeyError`` for a value no header to the b-api could carry.
+    ``request`` (D105): ``Authorization`` with a bearer token, else ``X-API-Key``; ``own_x_api_key``: X-API-Key carries
+    the service's own key (API_KEYS is set), so only Authorization can bring a b-api key. ``delegation`` (D117): the
+    token of the b-api's proxy - the raw value of ``delegation_header`` where the proxy entry names one, sent back as a
+    bearer, else a bearer token in ``Authorization``; never X-API-Key, which the proxy does not pass on and the b-api
+    would read before the token. Raises ``UnusableKeyError`` for a value no header to the b-api could carry.
     """
-    names = (AUTHORIZATION,) if own_x_api_key else (AUTHORIZATION, X_API_KEY)
+    if mode == "delegation":
+        if delegation_header and (raw := headers.get(delegation_header.lower(), "")):
+            _check(delegation_header, raw)
+            return RequestKey(AUTHORIZATION, f"Bearer {raw}")
+        names: tuple[str, ...] = (AUTHORIZATION,)
+    else:
+        names = (AUTHORIZATION,) if own_x_api_key else (AUTHORIZATION, X_API_KEY)
     for name in names:
         value = headers.get(name.lower(), "")
         if not value:
@@ -73,10 +91,15 @@ def offered_key(headers: Mapping[str, str], *, own_x_api_key: bool = False) -> R
             # Basic credentials of a proxy in front of the service went to the b-api as the LLM key: only a bearer
             # token is one (D105 named the risk; review of 2026-10-17)
             continue
-        if len(value) > MAX_KEY_CHARS or not _SENDABLE.match(value) or len(value.split()[-1]) < MIN_TOKEN_CHARS:
-            raise UnusableKeyError(f"Der Header {name} trägt keinen Schlüssel, den die b-api annehmen kann.")
+        _check(name, value)
         return RequestKey(name, value)
     return None
+
+
+def _check(name: str, value: str) -> None:
+    """Refuse a value no header to the b-api could carry; the message names the header, never the value."""
+    if len(value) > MAX_KEY_CHARS or not _SENDABLE.match(value) or len(value.split()[-1]) < MIN_TOKEN_CHARS:
+        raise UnusableKeyError(f"Der Header {name} trägt keinen Schlüssel, den die b-api annehmen kann.")
 
 
 def use_request_key(key: RequestKey | None) -> None:
