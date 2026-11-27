@@ -4,7 +4,7 @@ The test suite calls the service in the same process, so it never sees what the 
 the worker setup, the paths, the permissions of the unprivileged user. This script starts the image the way an
 operator does - two workers, an archive volume - and checks that a compendium comes back. Like an operator
 without an LLM it sets PRESET_DEFAULT=llm-free (D53), and it checks that a profile that needs an LLM is refused with a
-503 that names LLM_ENABLED instead of quietly running the rules.
+422 that names LLM_ENABLED (D119; a 503 before) instead of quietly running the rules.
 
 It also reports a worker the parent process killed (PLAN.md 10), but it cannot guarantee to provoke that: it
 only happens when the machine is busy enough for a worker to stay silent past its healthcheck. The guard
@@ -144,15 +144,15 @@ def ask_for_a_compendium(base_url: str, container: str) -> dict[str, object]:
 
 
 def check_llm_profile_refused(base_url: str, container: str) -> str:
-    """A profile that needs an LLM is a 503 on a server without one (D53); return the evidence line."""
+    """A profile that needs an LLM is a 422 on a server without one (D53, D119); return the evidence line."""
     body = {"topic": "Optik", "parts": ["world"], "preset": "balanced"}
     try:
         response = httpx.post(f"{base_url}/api/v2/compendium", json=body, timeout=REQUEST_TIMEOUT_S)
     except httpx.HTTPError as exc:
         raise SystemExit(f"the balanced request got no answer ({exc}):\n{logs(container)}") from exc
-    if response.status_code != 503 or "LLM_ENABLED" not in response.text:
+    if response.status_code != 422 or "LLM_ENABLED" not in response.text:
         raise SystemExit(f"balanced without an LLM answered {response.status_code}: {response.text[:400]}")
-    return "balanced without an LLM is a 503 that names LLM_ENABLED"
+    return "balanced without an LLM is a 422 that names LLM_ENABLED"
 
 
 def ask_for_entities(base_url: str, container: str) -> dict[str, object]:

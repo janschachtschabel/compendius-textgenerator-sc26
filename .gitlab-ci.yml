@@ -105,7 +105,7 @@ docker build:
       --cache-to type=registry,ref=$IMAGE_NAME:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
       .
     # Funktionstest vor dem Push wie in der GitHub-CI: gehaertet wie in docker-compose.yml, /health nennt den Commit und
-    # das geladene Model2Vec-Modell, ein Kompendium aus den Beispielarchiven, 503 fuer ein LLM-Profil ohne LLM,
+    # das geladene Model2Vec-Modell, ein Kompendium aus den Beispielarchiven, 422 fuer ein LLM-Profil ohne LLM,
     # Entitaeten, QA-Paare, die Pruefansicht und die Befehle der vier Sidecars. Er braucht nur Python und httpx; der
     # Container laeuft im Dienst "docker", die Archive kommen per Volume hinein.
     - apk add --no-cache python3 py3-httpx
