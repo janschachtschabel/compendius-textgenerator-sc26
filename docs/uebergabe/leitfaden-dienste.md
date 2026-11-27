@@ -1,45 +1,60 @@
 # Leitfaden: Dienste für die Plattform bauen
 
-[Übergabe](README.md) · Stand 05.11.2026 · für Entwicklerinnen und Entwickler von Diensten, auch für Dritte.
-Grundlage sind die Vorgaben von Team 6 („Was ein Dienst mitbringen muss“), die Dokumente der b-api zu Routing,
-durchgereichtem Schlüssel und Flows, die Anmerkungen der Technik zur Übergabe und die Erfahrung aus dem Dienst
-„Kompendiale Texte“, der als Muster dient (dieses Repository).
+[Übergabe](README.md) · Stand 27.11.2026, nach der Confluence-Fassung vom 17.–19.11.2026 · für Entwicklerinnen und
+Entwickler von Diensten, auch für Dritte. **Ungeprüft und in Arbeit.**
 
 ![Die b-api: Proxy für Dienste und für LLM](bilder/leitfaden_bapi.png)
 
-**Ziel:** Team 6 betreibt den Dienst ohne Rückfragen, Kunden rufen ihn über die b-api auf, und er lässt sich mit
-anderen Diensten kombinieren, unabhängig vom Repository eines Kunden.
+## Überblick
 
-## Die Kapitel
+Ein Dienst ist übergabereif, wenn Team 6 ihn ohne Rückfragen betreiben kann: hinter der b-api, mit Helm-Chart je
+Version, gemessenen Ressourcen und einem Steckbrief. Der Leitfaden dient während der Entwicklung als Gestaltungshilfe
+und bei der Übergabe als Checkliste.
+
+Grundlage: Vorgaben von Team 6 (Seite „Dienste an den Maschinenraum übergeben“), die b-api-Dokumente zu Routing,
+Delegation und Flows, die GWDG-Auswertung vom 09.10.2026, die Liste der Nacharbeiten von T4 und die Erfahrungen aus
+dem Dienst „Kompendiale Texte“ (dieses Repository). Noch nicht abgestimmte Punkte stehen in Kapitel 8.
+
+## Muss und Soll
+
+- **Muss:** Vorgabe von Team 6 oder technisch zwingend. Ohne sie übernimmt T6 den Dienst nicht.
+- **Soll:** bewährte Empfehlung. Wer abweicht, begründet es im Steckbrief.
+
+## Kapitel
 
 | Kapitel | Worum es geht |
 |---|---|
-| [1. API und Eingaben](leitfaden/01-api.md) | OpenAPI, öffentliche und interne Endpunkte, Eingaben als Text statt Knoten-ID, Antwortzeiten, Jobs |
+| [1. API und Eingaben](leitfaden/01-api.md) | OpenAPI, öffentliche und interne Endpunkte, Header, Antwortzeiten, Jobs, Unabhängigkeit vom Repository |
 | **2. Die b-api** | |
-| [2.1 LLM und Routing](leitfaden/02-1-llm-routing.md) | LLM über die b-api, Routen, Parameterfamilien, Cache, Standardrouten, GWDG-Kontingent |
-| [2.2 Dienst hinter der b-api](leitfaden/02-2-dienst-hinter-b-api.md) | Proxy-Eintrag, durchgereichter Schlüssel, Rückfall-Schlüssel, Tests, Sicherheit |
-| [2.3 Logging und Tracing](leitfaden/02-3-logging-tracing.md) | JSON-Logs, Dienst-ID, B3-Trace-ID mit OpenTelemetry |
-| [3. Betrieb](leitfaden/03-betrieb.md) | Ports und Metriken, Zustand und Skalierung, Datenbanken, Ressourcen, große Daten, Updates |
-| [4. Build und Helm](leitfaden/04-build-helm.md) | Repo und CI, kleine Images, Helm-Chart je Tag, NetworkPolicy, Pull-Secrets |
-| [5. Dienste kombinieren (Kestra)](leitfaden/05-kestra.md) | Flows über die b-api – Stand noch nicht final |
-| [6. Übergabe und Wartung](leitfaden/06-uebergabe.md) | Übergabepaket, Steckbrief, Updates, Prototypen |
+| [2.1 LLM und Routing](leitfaden/02-1-llm-routing.md) | LLM nur über die b-api, Routen, Parameterfamilien, Cache, Standardrouten, GWDG-Kontingent |
+| [2.2 Dienst hinter der b-api](leitfaden/02-2-dienst-hinter-b-api.md) | Delegations-Token, Personen-Nachweis, Proxy-Eintrag, Betrieb ohne b-api |
+| [2.3 Logging und Tracing](leitfaden/02-3-logging-tracing.md) | JSON-Logs, Dienst-ID, Trace-Header |
+| [2.4 Was die b-api heute bereitstellt](leitfaden/02-4-b-api-heute.md) | vorhandene Funktionen und Dienste, Quelle der aktuellen Liste |
+| [3. Betrieb](leitfaden/03-betrieb.md) | Ports, Metriken, Alarme, Zustand, Datenbanken, Ressourcen, große Daten, Daten-Updates |
+| [4. Build und Helm](leitfaden/04-build-helm.md) | Repository, CI, kleine Images, Helm-Chart je Version, Registry |
+| [5. Dienste kombinieren](leitfaden/05-kestra.md) | Kestra-Flows über die b-api; Dateikonvertierung und Volltexte im Flow |
+| [6. Übergabe und Wartung](leitfaden/06-uebergabe.md) | Übergabepaket, Steckbrief, Kompatibilitätsmatrix, Lebenszyklus |
+| [7. Anpassungen an bestehenden Diensten](leitfaden/07-anpassungen.md) | was bestehende Dienste nachrüsten müssen |
+| [8. Offene Punkte](leitfaden/08-offene-punkte.md) | was noch mit T6 oder dem b-api-Team zu klären ist; Änderungen dieser Fassung |
 
 ## Kurzcheckliste
 
 - [ ] OpenAPI aus dem Code, mit Anzeigename, Beschreibung und Beispielen; nur öffentliche Pfade darin.
-- [ ] Eingaben ohne Repository möglich (Text statt Knoten-ID); Ergebnisse als neutrales JSON.
-- [ ] Hinter der b-api: Schlüssel aus `Authorization` lesen, unverändert an die b-api zurückgeben, nie loggen.
-- [ ] LLM nur über die b-api, mit Routennamen statt fester Modelle; eine Parameterfamilie je Route.
-- [ ] JSON-Logs nach stdout mit `service` (Dienst-ID), `trace_id`, `span_id`; B3 lesen, weitergeben, sonst anlegen.
-- [ ] Zwei Ports: öffentlich die API, intern `/health`, `/ready`, `/metrics`.
+- [ ] Jede Funktion auch ohne Repository nutzbar (Text statt Knoten-ID); Ergebnisse als neutrales JSON.
+- [ ] LLM nur über die b-api, mit Routennamen statt Modellnamen; eine Parameterfamilie je Route.
+- [ ] Delegations-Token aus `Authorization` (oder dem `delegationHeader`) unverändert an die b-api weitergeben; nie
+      loggen, nie speichern, keine eigenen Personen-Header, kein eigener Dienstschlüssel; gilt für alle Dienstaufrufe.
+- [ ] JSON-Logs nach stdout mit `service`, `trace_id`, `span_id`; Trace-Header lesen, weitergeben, sonst anlegen.
+- [ ] Zwei Ports: öffentlich die API, intern `/health`, `/ready`, `/metrics`; Readiness-Probe ohne Abhängigkeiten.
 - [ ] Zustandslos; keine SQLite für geteilte Daten; große Daten auf Volumes, nicht im Image.
 - [ ] Ressourcen gemessen; Worker und Threads passend zum Limit des Containers.
-- [ ] Helm-Chart je Tag mit kommentierten Values, NetworkPolicy und Alarmregeln; Docker Compose als Referenz.
-- [ ] Steckbrief mit Laufzeit, Kosten, Ressourcen, Ansprechperson und Vertretung.
+- [ ] Getaggte Images und Helm-Chart je Version, mit NetworkPolicy und Alarmregeln; Docker Compose als Referenz.
+- [ ] Steckbrief mit Laufzeit, Kosten, Ressourcen, Abhängigkeiten, Ansprechperson und Vertretung.
 
 ## Die Dienst-ID
 
-Ein Name für alles, klein, mit Bindestrichen, etwa `compendious-text-generator`:
+Ein Name für alles, klein, mit Bindestrichen, etwa `compendious-text-generator`. So findet der Betrieb Logs,
+Metriken, Spans, Kosten und Chart desselben Dienstes unter einem Namen.
 
 | Wo | Beispiel |
 |---|---|
@@ -47,6 +62,6 @@ Ein Name für alles, klein, mit Bindestrichen, etwa `compendious-text-generator`
 | Feld `service` jeder Logzeile, Spans | `OTEL_SERVICE_NAME=compendious-text-generator` |
 | Helm-Chart und Release | `oci://…/charts/compendious-text-generator` |
 | Image | `…/compendious-text-generator:X.Y.Z` |
+| Steckbrief, Kompatibilitätsmatrix | Zeile `compendious-text-generator` |
 | Route der b-api, falls eigene | `kompendium` (sprechend, je Dienst oder geteilt) |
-
-So findet der Betrieb Logs, Metriken, Spans und Abrechnung desselben Dienstes unter einem Namen.
+| Delegations-Scope eines Flows | `proxy:compendious-text-generator` |

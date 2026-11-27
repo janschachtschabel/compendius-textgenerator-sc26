@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="430" viewBox="0 0 880 430" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" role="img" aria-label="Die zwei Rollen der b-api: Proxy für Dienste und Proxy für LLM"><title>Die zwei Rollen der b-api: Proxy für Dienste und Proxy für LLM</title><rect width="880" height="430" fill="#ffffff"/>
 <text x="24.0" y="32.0" font-size="17" fill="#1f2933" text-anchor="start" font-weight="700">Die b-api: Proxy für Dienste und für LLM</text>
-<text x="24.0" y="52.0" font-size="12" fill="#52606d" text-anchor="start" font-weight="normal">Ein Schlüssel je Kunde; die b-api prüft, begrenzt, rechnet ab und reicht ihn an den Dienst weiter</text>
+<text x="24.0" y="52.0" font-size="12" fill="#52606d" text-anchor="start" font-weight="normal">Ein Schlüssel je Kunde; die b-api prüft, begrenzt, rechnet ab und gibt dem Dienst ein Delegations-Token</text>
 <rect x="24.0" y="140.0" width="140.0" height="70.0" rx="6" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.3" stroke-dasharray="4 3"/>
 <text x="94.0" y="171.0" font-size="13" fill="#1f2933" text-anchor="middle" font-weight="700">Kunde / App</text>
 <text x="94.0" y="187.0" font-size="11" fill="#52606d" text-anchor="middle" font-weight="normal">Bearer-Schlüssel</text>
@@ -32,13 +32,13 @@
 <text x="197.0" y="167.0" font-size="10.5" fill="#52606d" text-anchor="middle" font-weight="normal">Schlüssel</text>
 <polyline points="440.0,165.0 584.0,165.0" fill="none" stroke="#52606d" stroke-width="1.6"/>
 <polygon points="590.0,165.0 583.1,169.0 583.1,161.0" fill="#52606d"/>
-<text x="515.0" y="157.0" font-size="10.5" fill="#52606d" text-anchor="middle" font-weight="normal">forwardApiKey</text>
+<text x="515.0" y="157.0" font-size="10.5" fill="#52606d" text-anchor="middle" font-weight="normal">forwardDelegation: bdt_…</text>
 <text x="515.0" y="184.0" font-size="10.5" fill="#52606d" text-anchor="middle" font-weight="normal">X-B3-*, X-Request-ID</text>
 <polyline points="680.0,220.0 680.0,242.0 400.0,242.0 400.0,254.0" fill="none" stroke="#52606d" stroke-width="1.6"/>
 <polygon points="400.0,260.0 396.0,253.1 404.0,253.1" fill="#52606d"/>
-<text x="690.0" y="236.0" font-size="10.5" fill="#52606d" text-anchor="start" font-weight="normal">LLM-Aufruf mit dem Kundenschlüssel</text>
+<text x="690.0" y="236.0" font-size="10.5" fill="#52606d" text-anchor="start" font-weight="normal">LLM-Aufruf mit demselben Token</text>
 <polyline points="440.0,312.0 584.0,312.0" fill="none" stroke="#52606d" stroke-width="1.6"/>
 <polygon points="590.0,312.0 583.1,316.0 583.1,308.0" fill="#52606d"/>
 <polyline points="770.0,175.0 794.0,175.0" fill="none" stroke="#52606d" stroke-width="1.6" stroke-dasharray="4 3"/>
 <polygon points="800.0,175.0 793.1,179.0 793.1,171.0" fill="#52606d"/>
-<text x="24.0" y="412.0" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="normal">Der Dienst prüft den Schlüssel nicht selbst, speichert und loggt ihn nie und ist nur über die b-api erreichbar (NetworkPolicy).</text></svg>
+<text x="24.0" y="412.0" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="normal">Der Dienst prüft das Token nicht, speichert und loggt es nie, hat keinen eigenen Schlüssel; nur über die b-api erreichbar.</text></svg>

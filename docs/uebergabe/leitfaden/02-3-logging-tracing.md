@@ -1,66 +1,48 @@
 # 2.3 Logging und Tracing
 
-[Leitfaden](../leitfaden-dienste.md) · zurück: [2.2 Dienst hinter der b-api](02-2-dienst-hinter-b-api.md) · weiter: [3. Betrieb](03-betrieb.md)
+[Leitfaden](../leitfaden-dienste.md) · zurück: [2.2 Dienst hinter der b-api](02-2-dienst-hinter-b-api.md) · weiter: [2.4 Was die b-api heute bereitstellt](02-4-b-api-heute.md)
 
 ![Eine Spur über alle Dienste (B3)](../bilder/leitfaden_tracing.png)
 
-## Vorgaben
+Jede Logzeile lässt sich einem Dienst und einer Anfrage über alle Dienste hinweg zuordnen: JSON nach stdout, mit
+Dienst-ID und Trace-ID, die der Dienst übernimmt und weitergibt.
+
+## Muss
 
 - [ ] **Logs nach stdout**, nicht in Dateien im Container.
-- [ ] **JSON-Format** (umschaltbar auf Klartext für die Entwicklung), Level per Env-Variable.
-- [ ] **B3-konform:** Die Trace-ID kommt mit der Anfrage und wird mit ihr geloggt. Kommt keine, legt sie der erste
-      Dienst an.
-- [ ] **Ein Framework** schreibt die Header, je Wert ein eigener: `X-B3-TraceId`, `X-B3-SpanId`, `X-B3-Sampled`.
-- [ ] **`x-client-trace-id`** unverändert weiterreichen.
-- [ ] **Dienst-ID** in jeder Zeile, damit der Betrieb die Zeilen des Dienstes herausfiltert.
+- [ ] **Tracing B3-konform:** B3-Header der eingehenden Anfrage lesen, an alle ausgehenden Aufrufe (b-api, andere
+      Dienste) weitergeben, sonst eine neue Trace-ID anlegen.
+- [ ] **Trace-Werte nur wohlgeformt übernehmen**, mit Länge und Zeichensatz geprüft; sonst schreibt jeder Aufrufer
+      beliebigen Text in jede Logzeile.
+- [ ] **B3 nur an eigene Abhängigkeiten** weitergeben (Repository, b-api), nicht an Dritte wie Wikipedia.
+- [ ] **`x-client-trace-id` durchreichen:** die Vorgabe von T6; über diesen Wert filtert der Betrieb Logs
+      dienstübergreifend. Ob T6 daneben die B3-Header auswertet, ist zu klären (Kapitel 8). `x-client-trace-id` nie
+      selbst erzeugen, B3 schon.
+- [ ] **Keine Schlüssel, Tokens, Assertions, Header-Werte oder personenbezogenen Inhalte** in Logs (Kapitel 2.2).
 
-## Umsetzung
+## Soll
 
-| Schritt | Wie |
-|---|---|
-| Lesen | B3 (`X-B3-*` und `b3`) und W3C (`traceparent`) aus der Anfrage; B3 geht vor |
-| Span | je Anfrage ein Span als Kind des Aufrufers, sonst eine neue Spur (OpenTelemetry SDK) |
-| Weitergeben | an jeden Aufruf (b-api, andere Dienste) `X-B3-TraceId`, `X-B3-SpanId`, `X-B3-Sampled` und `traceparent` mit dem eigenen Span; dazu `X-Request-ID` |
-| Antwort | die Spur in `X-B3-TraceId`, damit Aufrufer sie bei Rückfragen nennen |
-| Loggen | `time` (UTC), `level`, `logger`, `message`, `service`, `request_id`, `trace_id`, `span_id`, ggf. `client_trace_id` |
-| Proben | `/health`, `/ready`, `/metrics` nicht tracen |
-| Export | Spans optional an einen Sammler (Jaeger) über `OTEL_EXPORTER_OTLP_ENDPOINT`; ohne ihn genügen die IDs im Log |
+- JSON-Format mit mindestens `timestamp`, `level`, `service` (Dienst-ID), `trace_id`, `span_id`, `message`; für die
+  lokale Entwicklung auf Klartext umschaltbar. Log-Level per Env steuerbar (etwa `LOG_LEVEL`).
+- OpenTelemetry für Spans und Weitergabe: FastAPI- und HTTP-Client-Instrumentierung, B3 als Propagator
+  (`OTEL_PROPAGATORS`), `OTEL_SERVICE_NAME` gleich der Dienst-ID. Der Export der Spans (`tracing.otlpEndpoint`) ist im
+  Chart abschaltbar.
+- Eine Zeile je Anfrage mit Routenklasse, Status, Dauer und `trace_id`, statt des Access-Logs des Servers. Routenklasse
+  statt rohem Pfad, weil der Pfad Text des Aufrufers ist.
+- Personenbezogene Werte (Adresse, Kontoname, Suchbegriff) als Pseudonym loggen, gebildet mit einem Schlüssel je
+  Prozess: innerhalb eines Laufs unterscheidbar, nach einem Neustart nicht mehr zuzuordnen. Klartext nur per Schalter.
+- Metrik-Labels nur aus dem eigenen Code nehmen, etwa eine feste Klasse je Route; der rohe Pfad macht die Label-Menge
+  unbegrenzt.
 
-```python
-from opentelemetry import trace
-from opentelemetry.propagators.b3 import B3MultiFormat
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
+## Praxis aus „Kompendiale Texte“
 
-provider = TracerProvider(resource=Resource.create({"service.name": "mein-dienst"}))  # die Dienst-ID
-tracer = provider.get_tracer(__name__)
-B3 = B3MultiFormat()
+- JSON-Logs nach stdout mit `service`, `trace_id`, `span_id` und `client_trace_id` (D109, D115); B3 und W3C werden
+  geprüft gelesen, B3 geht vor; ausgehend nur an b-api und edu-sharing. `x-client-trace-id` geht unverändert weiter
+  und wird nie erzeugt.
+- Die Antwort nennt die Spur im Header `X-B3-TraceId`, seit 2.27.0 jede Fehlerantwort auch im JSON (`trace_id`, D119):
+  Hinter dem Proxy kommt der Header nur an, wenn `allowedResponseHeaders` ihn freigibt, der Body immer.
+- Das Access-Log von uvicorn ist aus; die eigene Zeile je Anfrage nennt keine Header. Metriken zählen nach Routenklasse;
+  die Startzeile einer Anfrage nennt noch den rohen Pfad (offen).
+- Der Export der Spans ist über den Helm-Wert `tracing.otlpEndpoint` einstellbar.
 
-
-def on_request(headers: dict[str, str]):  # Kind des Aufrufers oder neue Spur
-    return tracer.start_span("POST /api/…", context=B3.extract(headers))
-
-
-def outgoing(span) -> dict[str, str]:  # X-B3-TraceId, X-B3-SpanId, X-B3-Sampled
-    carrier: dict[str, str] = {}
-    B3.inject(carrier, context=trace.set_span_in_context(span))
-    return carrier
-```
-
-```json
-{"time": "2026-11-05T09:12:03.120Z", "level": "INFO", "service": "mein-dienst", "request_id": "c1f…",
- "trace_id": "80f198ee56343ba864fe8b2a57d3eff7", "span_id": "e457b5a2e4d86bd1", "message": "POST /api/x 200 812 ms"}
-```
-
-## Praxiswissen
-
-- **Eine Spur gewinnt:** Kommen B3 und W3C mit verschiedenen IDs oder nur `X-B3-TraceId` ohne Span-ID, sonst laufen
-  geloggte und weitergegebene ID auseinander. Die B3-ID der Spur zählt.
-- **64-Bit-IDs** (16 Zeichen) so loggen und weitergeben, wie sie kamen; sonst findet der Filter sie nicht.
-- **Fehlendes `X-B3-Sampled`** heißt „aufgeschoben“, nicht „nein“: der eigene Sampler entscheidet.
-- **Werte prüfen:** Header-Werte mit fremden Zeichen oder über 256 Zeichen verwerfen, nicht ändern; nie Schlüssel,
-  Tokens oder Personendaten loggen.
-- **Auch die Zeilen des Servers** (uvicorn: Start, Stopp, ein beendeter Worker) und von Warnungen im selben Format.
-- **Eine Zeile je Anfrage** mit Methode, Pfad, Route, Status, Dauer – ohne Header.
-
-Muster: `app/tracing.py`, `app/logging.py`; Felder in [betrieb.md, „Logs“](../../betrieb.md#logs).
+Muster: `app/tracing.py`, `app/api/request_log.py`, `app/logging.py`.

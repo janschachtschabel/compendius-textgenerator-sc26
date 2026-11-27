@@ -219,7 +219,7 @@ def bapi() -> None:
     svg.text(
         24,
         52,
-        "Ein Schlüssel je Kunde; die b-api prüft, begrenzt, rechnet ab und reicht ihn an den Dienst weiter",
+        "Ein Schlüssel je Kunde; die b-api prüft, begrenzt, rechnet ab und gibt dem Dienst ein Delegations-Token",
         12,
         MUTED,
         limit=832,
@@ -249,17 +249,17 @@ def bapi() -> None:
     svg.arrow([(164, 175), (250, 175)])
     svg.text(197, 167, "Schlüssel", 10.5, MUTED, "middle")
     svg.arrow([(440, 165), (590, 165)])
-    svg.text(515, 157, "forwardApiKey", 10.5, MUTED, "middle")
+    svg.text(515, 157, "forwardDelegation: bdt_…", 10.5, MUTED, "middle")
     svg.text(515, 184, "X-B3-*, X-Request-ID", 10.5, MUTED, "middle")
     svg.arrow([(680, 220), (680, 242), (400, 242), (400, 260)])
-    svg.text(690, 236, "LLM-Aufruf mit dem Kundenschlüssel", 10.5, MUTED)
+    svg.text(690, 236, "LLM-Aufruf mit demselben Token", 10.5, MUTED)
     svg.arrow([(440, 312), (590, 312)])
     svg.arrow([(770, 175), (800, 175)], dash="4 3")
     svg.text(
         24,
         412,
-        "Der Dienst prüft den Schlüssel nicht selbst, speichert und loggt ihn nie und ist nur über die b-api"
-        " erreichbar (NetworkPolicy).",
+        "Der Dienst prüft das Token nicht, speichert und loggt es nie, hat keinen eigenen Schlüssel; nur über die b-api"
+        " erreichbar.",
         11.5,
         MUTED,
         limit=832,
@@ -278,7 +278,7 @@ def routing() -> None:
         MUTED,
         limit=832,
     )
-    svg.box(24, 90, 170, 70, ["Dienst", 'model: "kompendium"', "Schlüssel des Kunden"])
+    svg.box(24, 90, 170, 70, ["Dienst", 'model: "kompendium"', "Delegations-Token"])
     svg.rect(250, 72, 200, 92, PAPER, 6, OLD, 1, "4 3")
     svg.text(262, 92, "1. eigene Route des Kontos", 11.5, MUTED)
     svg.text(262, 110, "2. globale Route (Admin)", 11.5, MUTED)
@@ -288,10 +288,18 @@ def routing() -> None:
     tiers = (
         ("Stufe 0", "openai / gpt-6-luna", "läuft im Normalfall", LOCAL),
         ("Stufe 1", "openai / gpt-5.6-luna", "Ausfall von Stufe 0", LOCAL),
-        ("Stufe 2", "academiccloud / qwen3.6-35b-a3b", "Notfall, GWDG-Kontingent", LLM),
-        ("Stufe 3", "academiccloud / qwen3.8-27b", "Notfall, langsam", LLM),
     )
     svg.rect(500, 72, 360, 300, "#fbeee0", 8, LLM, 1.3)
+    svg.rect(516, 248, 328, 108, PAPER, 6, OLD, 1, "4 3")
+    for index, line in enumerate(
+        (
+            "Qwen-Stufen der GWDG gestrichen:",
+            "der Dienst schickt GPT-Parameter",
+            "(reasoning_effort low, verbosity); Qwen",
+            "nur mit gemeinsamem, geprobtem Körper.",
+        )
+    ):
+        svg.text(530, 270 + index * 20, line, 11, MUTED if index else INK, limit=304)
     svg.text(680, 94, "Route „kompendium“ (Vorschlag)", 13, weight="700", anchor="middle")
     for index, (tier, model, note, color) in enumerate(tiers):
         y = 108 + index * 64
@@ -310,7 +318,7 @@ def routing() -> None:
             "Qwen bei GWDG versteht denselben Körper mit",
             'reasoning_effort "none" - vorher proben.',
             "GWDG: rund 10 Anfragen/min, 200/h für alle",
-            "Anwendungen zusammen - Qwen nur als Reserve.",
+            "Anwendungen zusammen - zu wenig für Kompendien.",
             "Wortgleiche Anfragen kommen aus dem Cache:",
             "?ignore-caching=true oder eigene Kennung je Aufruf.",
         )
@@ -319,7 +327,8 @@ def routing() -> None:
     svg.text(
         24,
         412,
-        "Route anlegen: Administrator der b-api (global); Dienst: B_API_PROVIDER=router, B_API_ROUTE=kompendium.",
+        "Route anlegen: Admin der b-api (global). Dienst: B_API_ROUTE=kompendium gesetzt: Route, sonst B_API_MODEL"
+        " (D118).",
         11.5,
         MUTED,
         limit=832,
@@ -460,23 +469,23 @@ def kestra() -> None:
 
 
 def proxy() -> None:
-    svg = Svg(880, 300, "Dienst hinter der b-api: ein Schlüssel von edu-sharing über den Dienst bis zum LLM")
-    svg.text(24, 32, "Dienst hinter der b-api: ein Schlüssel durch alle Etappen", 17, weight="700")
+    svg = Svg(880, 320, "Dienst hinter der b-api: ein Delegations-Token vom Repository über den Dienst bis zum LLM")
+    svg.text(24, 32, "Dienst hinter der b-api: ein Delegations-Token statt des Schlüssels", 17, weight="700")
     svg.text(
         24,
         52,
-        "edu-sharing wählt den Schlüssel, die b-api prüft und bucht ihn, der Dienst reicht ihn nur weiter",
+        "Das Repository bürgt für die Person, die b-api stellt das Token aus, der Dienst reicht es nur weiter",
         12,
         MUTED,
         limit=832,
     )
     width, gap, top, height = 134, 41, 76, 80
     boxes = (
-        (["Browser", "Nutzerin oder Gast"], "extern"),
-        (["edu-sharing", "wählt den Schlüssel", "Nutzer oder Gast"], "extern"),
-        (["b-api-Proxy", "/proxy/<dienst>", "prüft, begrenzt"], "proxy"),
+        (["Browser", "angemeldete Person", "oder Gast"], "extern"),
+        (["edu-sharing", "Proxy /bapi/**", "signiert die Person"], "extern"),
+        (["b-api-Proxy", "/proxy/<dienst>", "stellt bdt_… aus"], "proxy"),
         (["Ihr Dienst", "liest Authorization", "speichert nichts"], "own"),
-        (["b-api-LLM", "Router, Route", "bucht auf Schlüssel"], "proxy"),
+        (["b-api-LLM", "Route oder Modell", "bucht beim Aufrufer"], "proxy"),
     )
     centers = []
     for index, (lines, kind) in enumerate(boxes):
@@ -487,30 +496,32 @@ def proxy() -> None:
             svg.arrow([(x - gap + 2, top + height / 2), (x - 2, top + height / 2)])
     band = 196
     svg.items.append(
-        f'<line x1="{centers[1]:.1f}" y1="{band}" x2="{centers[-1]:.1f}" y2="{band}" stroke="{LLM}" stroke-width="3"/>'
+        f'<line x1="{centers[2]:.1f}" y1="{band}" x2="{centers[-1]:.1f}" y2="{band}" stroke="{LLM}" stroke-width="3"/>'
     )
-    for center in centers[1:]:
+    for center in centers[2:]:
         svg.items.append(
             f'<line x1="{center:.1f}" y1="{top + height}" x2="{center:.1f}" y2="{band}" stroke="{LLM}" '
             f'stroke-width="1.3" stroke-dasharray="3 3"/>'
         )
         svg.items.append(f'<circle cx="{center:.1f}" cy="{band}" r="5" fill="{LLM}"/>')
-    middle = (centers[1] + centers[-1]) / 2
-    svg.text(middle, band + 22, "Authorization: Bearer <Schlüssel> – derselbe Header, unverändert", 12, INK, "middle")
-    svg.rect(24, 236, 832, 48, PANEL, 6)
+    middle = (centers[2] + centers[-1]) / 2
+    svg.text(middle, band + 22, "Authorization: Bearer bdt_… – unverändert zurück", 12, INK, "middle")
+    svg.text(middle, band + 38, "gilt bis zur Antwort, höchstens 6 h", 11, MUTED, "middle")
+    svg.text(centers[1], band + 22, "Sitzung + User-Assertion", 11, MUTED, "middle")
+    svg.rect(24, 256, 832, 48, PANEL, 6)
     svg.text(
         40,
-        256,
-        "Der Dienst prüft den Schlüssel nicht selbst, speichert und loggt ihn nie und gibt genau diesen Header weiter.",
+        276,
+        "Der Dienst prüft das Token nicht, speichert und loggt es nie, schickt nie X-API-Key oder einen eigenen"
+        " Schlüssel (D117).",
         11.5,
         INK,
         limit=800,
     )
     svg.text(
         40,
-        274,
-        "Ohne Header (lokal, Tests, Hintergrundjobs) gilt ein eigener Rückfall-Schlüssel B_API_KEY,"
-        " nie der eines Nutzers.",
+        294,
+        "Ohne b-api davor (lokal, Compose): B_API_KEY_SOURCE=env mit eigenem B_API_KEY.",
         11.5,
         MUTED,
         limit=800,
