@@ -14,7 +14,7 @@ from pathlib import Path
 from app.compendium.gateway import LlmGateway, LlmOptions
 from app.knowledge.lexicon import HeadingLexicon
 from app.llm.budget import TokenBudget
-from app.llm.client import NO_DELEGATION, NO_KEY, BApiClient, is_reasoning_model, parameter_family
+from app.llm.client import NO_DELEGATION, NO_KEY, NO_KEY_AUTO, BApiClient, is_reasoning_model, parameter_family
 from app.llm.deadline import MIN_CALL_S
 from app.llm.prompts import PROMPTS
 from app.service import CompendiumService
@@ -173,7 +173,7 @@ def warn_about_llm_settings(settings: Settings) -> None:
             "API_KEYS empty: anyone who reaches the service spends the tokens of B_API_KEY, up to the limits the b-api "
             "sets for that key (D104)"
         )
-    if settings.b_api_key_source != "env":
+    if settings.b_api_key_source in ("request", "delegation"):  # auto runs as well without the b-api in front
         warn_about_request_keys(settings)
     if not is_reasoning_model(settings.b_api_model):
         return  # a classic model is sent neither
@@ -235,7 +235,7 @@ def build_llm(settings: Settings) -> LlmGateway | None:
         verbosity=settings.llm_verbosity,
         temperature=settings.llm_temperature,
         response_cache=settings.b_api_response_cache,
-        no_key=NO_DELEGATION if delegation else NO_KEY,
+        no_key=NO_DELEGATION if delegation else NO_KEY_AUTO if settings.b_api_key_source == "auto" else NO_KEY,
     )
     budget = TokenBudget(per_request=settings.llm_max_tokens_per_request)
     options = LlmOptions(

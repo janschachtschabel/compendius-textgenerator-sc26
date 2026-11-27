@@ -34,7 +34,16 @@ from app.http_body import ACCEPT_ENCODING, UnreadableAnswerError, read_bounded
 from app.llm.budget import estimate_tokens
 from app.llm.credentials import X_API_KEY, RequestKey, own_key_only, request_key
 from app.llm.deadline import MIN_CALL_S, Deadline
-from app.llm.routing import ROUTER, endpoint_provider, family_hint, no_route, route_name, route_stop
+from app.llm.routing import (
+    ROUTE_RECHECK_S,
+    ROUTER,
+    RouteFallback,
+    endpoint_provider,
+    family_hint,
+    no_route,
+    route_name,
+    route_stop,
+)
 from app.tracing import outgoing_headers
 
 log = logging.getLogger(__name__)
@@ -54,6 +63,7 @@ REFUSED_STATUSES = frozenset({401, 402, 403, 404})
 KEY_REFUSALS = frozenset({401, 402, 403})
 AUTH_SUSPEND_S = 600.0
 NO_KEY = "kein b-api-Schlüssel: die Anfrage brachte keinen (Authorization oder X-API-Key), und B_API_KEY ist leer"
+NO_KEY_AUTO = "kein b-api-Schlüssel: die Anfrage brachte kein Delegations-Token, und B_API_KEY ist leer"
 NO_DELEGATION = (
     "kein Delegations-Token: die Anfrage kam nicht über den Proxy der b-api, oder dessen Eintrag hat "
     "forwardDelegation nicht eingeschaltet"
@@ -117,6 +127,11 @@ class LlmError(RuntimeError):
 class LlmKeyRefusedError(LlmError):
     """The b-api refused the key of the request being handled (D106); the line that says so is written once per
     request, so the calls that meet it log no line of their own."""
+
+
+class RouteMissingError(LlmError):
+    """The router knows no route of the name, or the b-api has no router, and B_API_PROVIDER takes the model instead
+    (D123): the call goes there, never to a stop of the key or the breaker."""
 
 
 class LlmHeldBackError(LlmError):
@@ -234,6 +249,8 @@ class BApiClient:
         # The route the router gets; without one a route named like the model, the b-api's way to switch without an
         # outage. The other providers take the model itself (D97)
         self.route = route_name(provider, model, route)
+        # While the route of B_API_ROUTE is missing in the b-api, the model goes to B_API_PROVIDER (D123)
+        self.route_fallback = RouteFallback(provider, route, clock)
         self._answering: set[str] = set()  # the models that answered behind the route
         self.timeout_s = timeout_s
         self.attempts = max(1, attempts)
@@ -316,20 +333,49 @@ class BApiClient:
         ``prompt`` names the question, whose reasoning effort ``reasoning_efforts`` may set (M59).
         """
         body = self._body(messages, max_output_tokens, prompt)
-        data, reached = self._request(
-            "POST", self.chat_url, json_body=body, timeout_s=timeout_s, before_retry=before_retry, request=request
-        )
+        routed = bool(self.route) and not self.route_fallback.active()
+        if not routed:
+            body["model"] = self.model
         try:
-            answered = UNKNOWN_MODEL if self.route else self.model  # behind a route the reserve may have answered
+            data, reached = self._request(
+                "POST", self._chat_url(routed), json_body=body, timeout_s=timeout_s, before_retry=before_retry,
+                request=request,
+            )  # fmt: skip
+        except RouteMissingError:
+            self._route_missing()
+            routed = False
+            data, reached = self._request(
+                "POST", self._chat_url(routed), json_body={**body, "model": self.model}, timeout_s=timeout_s,
+                before_retry=before_retry, request=request,
+            )  # fmt: skip
+        try:
+            answered = UNKNOWN_MODEL if routed else self.model  # behind a route the reserve may have answered
             result = _parse_completion(data, answered, "".join(str(m.get("content", "")) for m in messages))
         except LlmError as exc:
             # The model answered, so the attempt was paid: by what its usage reports, else like an attempt behind a
             # 504, and the attempts before it too; both used to count nothing (audit 2026-09-29, A05)
             usage = _usage(data.get("usage")) if isinstance(data, dict) else (0, 0, 0)
             raise LlmError(str(exc), 200, reached=reached if usage[2] else reached + 1, usage=usage) from exc
-        if self.route:
+        if routed:
             self._note_model(result.model)
         return replace(result, reached_before=reached) if reached else result
+
+    def _chat_url(self, routed: bool) -> str:
+        """The router with the route, or - without a route, or while it is missing (D123) - the provider."""
+        provider = self.provider if routed or not self.route_fallback.provider else self.route_fallback.provider
+        return f"{self.base_url}/api/v1/llm/{provider}/chat/completions"
+
+    def _route_missing(self) -> None:
+        """The route is missing: the model goes to the provider for the next minutes; said once (D123)."""
+        if self.route_fallback.note_missing():
+            log.warning(
+                "b-api has no route %r for this key: calling %s at %s directly for %d minutes, then the route again "
+                "(D123); create the route or clear B_API_ROUTE",
+                self.route,
+                self.model,
+                self.route_fallback.provider,
+                round(ROUTE_RECHECK_S / 60),
+            )
 
     def models(self) -> list[ModelInfo]:
         with own_key_only():  # the check holds for all requests: never one caller's key decides it (D105)
@@ -358,6 +404,9 @@ class BApiClient:
         try:
             infos = self.models()
         except LlmError as exc:
+            if self.route and exc.status == 404 and self.route_fallback.provider:
+                self._route_missing()
+                return ModelCheck(True, name, False, None, None, self._fallback_message("die b-api kennt kein Routing"))
             if self.route and exc.status == 404:
                 message = f"{_NO_ROUTER} (HTTP 404 auf /api/v1/llm/{ROUTER}/models)"
                 return ModelCheck(False, name, False, None, None, message)
@@ -368,6 +417,9 @@ class BApiClient:
                 # provider/model reaches that provider without a route and is never listed (b-api, 2026-10-02)
                 message = f"{name} ohne Route: die b-api fragt den Provider davor direkt, ohne Ausweichen"
                 return ModelCheck(True, name, False, None, None, message)
+            if self.route and self.route_fallback.provider:
+                self._route_missing()
+                return ModelCheck(True, name, False, None, None, self._fallback_message(f"Route {name!r} fehlt"))
             if self.route:
                 message = (
                     f"Route {name!r} steht nicht in /models des Routers: In der b-api ist weder für den Schlüssel "
@@ -383,6 +435,13 @@ class BApiClient:
             return ModelCheck(False, name, True, info.status, info.demand, message)
         message = f"Route {name} verfügbar, Parameter wie {self.model}" if self.route else f"Modell {name} verfügbar"
         return ModelCheck(True, name, True, info.status, info.demand, message)
+
+    def _fallback_message(self, why: str) -> str:
+        return (
+            f"{why} in der b-api: bis sie angelegt ist, geht das Modell {self.model} direkt über "
+            f"{self.route_fallback.provider} (D123); die Route wird alle {round(ROUTE_RECHECK_S / 60)} Minuten neu "
+            "versucht"
+        )
 
     def completion_limit(self, answer_tokens: int) -> int:
         """The API's output limit for an answer of ``answer_tokens``: reasoning models also spend it on thinking."""
@@ -497,10 +556,13 @@ class BApiClient:
                     except (ValueError, RecursionError) as exc:  # also a nesting too deep to read
                         # the model answered: the attempt may have cost its prompt like one behind a 504 (A05)
                         raise LlmError("b-api antwortete ohne gültiges JSON", status, reached=reached + 1) from exc
-                stop = self._route_stop(status, response.text) if self.route else None
+                routed = bool(self.route) and f"/llm/{ROUTER}/" in url
+                missing_route = routed and no_route(status, response.text)
+                if routed and self.route_fallback.provider and (missing_route or status == 404):
+                    raise RouteMissingError(f"b-api antwortete HTTP {status}: Route {self.route!r} fehlt", status)
+                stop = self._route_stop(status, response.text) if routed else None
                 key = request_key()
                 refused = status in KEY_REFUSALS or status == 404
-                missing_route = bool(self.route) and no_route(status, response.text)
                 if key is not None and (refused or stop is not None or missing_route):
                     # A route may belong to the key (D97): what it answers holds back this request, not every
                     # caller's, as a refused key does (audit 2026-10-15). A 404 too: whether the b-api means the key
@@ -511,7 +573,7 @@ class BApiClient:
                             "Schlüssel abgeschaltet oder keine Berechtigung"
                         )
                     elif status == 404:
-                        target = f"die Route {self.route!r}" if self.route else f"das Modell {self.model!r}"
+                        target = f"die Route {self.route!r}" if routed else f"das Modell {self.model!r}"
                         why = f"b-api findet {target} für den Schlüssel der Anfrage nicht (HTTP 404)"
                     elif stop is None or missing_route:
                         why = f"Route {self.route!r} ist für den Schlüssel der Anfrage nicht aktiv (HTTP {status})"
@@ -519,7 +581,7 @@ class BApiClient:
                         why = f"b-api-Routing für den Schlüssel der Anfrage ausgesetzt: {stop[1]} (HTTP {status})"
                     if status in KEY_REFUSALS:
                         label = "refused the key of this request"
-                    elif self.route:
+                    elif routed:
                         label = f"route {self.route!r} holds back this request"
                     else:
                         label = "found nothing for the key of this request"
@@ -532,7 +594,7 @@ class BApiClient:
                         "b-api answered HTTP %s: %s%s",
                         status,
                         " ".join(self._redact(response.text)[:200].split()),
-                        family_hint(status, response.text, self.route, self.model),
+                        family_hint(status, response.text, self.route if routed else "", self.model),
                     )
                     if stop is not None:
                         seconds, why = stop

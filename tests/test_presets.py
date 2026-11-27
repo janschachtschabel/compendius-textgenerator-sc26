@@ -190,7 +190,8 @@ def test_the_refusal_names_the_part_of_the_llm_that_is_missing(
 ) -> None:
     """LLM_ENABLED with an empty B_API_KEY leaves the service without an LLM as well; the refusal said LLM_ENABLED was
     not active, the one setting that was right."""
-    keyless = service.settings.model_copy(update={"llm_enabled": True, "b_api_key": ""})
+    # env: the service's own key or none (auto and delegation build the LLM without one, D105, D122)
+    keyless = service.settings.model_copy(update={"llm_enabled": True, "b_api_key": "", "b_api_key_source": "env"})
     monkeypatch.setattr(service, "settings", keyless)
     with pytest.raises(LlmNotConfiguredError) as refused:
         service.generate(GenerateRequest(topic="Optik", parts=["world"], preset="balanced"))

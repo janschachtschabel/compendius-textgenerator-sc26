@@ -268,8 +268,10 @@ class Settings(BaseSettings):
         "request that brings none",
     )
     b_api_key_source: KeySource = Field(
-        "env",
-        description="Whose key the LLM calls carry: env, the service's B_API_KEY, for a service the b-api does not "
+        "auto",
+        description="Whose key the LLM calls carry: auto (D122, the default), the delegation token of a request that "
+        "brings one from the b-api's proxy (Bearer bdt_…, or B_API_DELEGATION_HEADER), else B_API_KEY - both ways of "
+        "running without a setting; env, the service's B_API_KEY, for a service the b-api does not "
         "front; delegation (D117), behind the b-api's proxy with forwardDelegation, the delegation token of the "
         "request (Authorization, or B_API_DELEGATION_HEADER) sent back unchanged, never X-API-Key and never "
         "B_API_KEY - a request without a token runs without the LLM; request (D105, the b-api's former way), the "
@@ -278,7 +280,8 @@ class Settings(BaseSettings):
     )
     b_api_delegation_header: str = Field(
         "",
-        description="With B_API_KEY_SOURCE=delegation: the header the b-api's proxy entry names as delegationHeader, "
+        description="With B_API_KEY_SOURCE=auto or delegation: the header the b-api's proxy entry names as "
+        "delegationHeader, "
         "which carries the raw token; empty takes Authorization: Bearer, the b-api's default",
     )
     b_api_base_url: str = Field(

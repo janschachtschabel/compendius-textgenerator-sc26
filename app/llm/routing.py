@@ -10,6 +10,7 @@ that cannot serve the endpoint. A retry got the same answer after 15 s (b-api te
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 ROUTER = "router"  # the provider path of the b-api's routing
 _NO_ROUTE = "No route configured"
@@ -71,3 +72,30 @@ def family_hint(status: int, text: str, route: str, model: str) -> str:
         f" - route {route!r} leads to a model that refuses the parameters of B_API_MODEL={model}; a route bundles "
         "models of one parameter family"
     )
+
+
+# A route not set up in the b-api is tried again after this long (D123): an administrator who creates it is answered
+# within ten minutes, and a missing route costs one 400 per ten minutes, not one per call
+ROUTE_RECHECK_S = 600.0
+
+
+class RouteFallback:
+    """Where the calls go while the route of B_API_ROUTE is missing in the b-api (D123): ``provider`` with
+    B_API_MODEL, for ``ROUTE_RECHECK_S`` after the router said so. ``provider`` is "" when there is nothing to fall
+    back to - no route set, or B_API_PROVIDER=router, where the route is all there is."""
+
+    def __init__(self, provider: str, route: str, clock: Callable[[], float]) -> None:
+        self.provider = provider if route.strip() and provider != ROUTER else ""
+        self._clock = clock
+        self._missing_until = 0.0
+
+    def active(self) -> bool:
+        """Whether calls go to the model now, past the missing route."""
+        return bool(self.provider) and self._clock() < self._missing_until
+
+    def note_missing(self) -> bool:
+        """The router knows no such route: go to the model for the next ten minutes. ``True`` the first time in a
+        row, which is the time to log it."""
+        first = not self.active()
+        self._missing_until = self._clock() + ROUTE_RECHECK_S
+        return first

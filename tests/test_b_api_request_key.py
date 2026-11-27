@@ -392,8 +392,9 @@ def test_health_names_where_the_key_comes_from(sample_zims: dict[str, Path], tmp
     assert llm["key"] == {"source": "request", "own_key": False} and llm["available"] is True
 
 
-def test_the_source_defaults_to_the_services_own_key() -> None:
-    assert Settings(_env_file=None).b_api_key_source == "env"
+def test_the_source_defaults_to_auto() -> None:
+    """D122: auto takes a delegation token where one comes, else the service's own key, as env did."""
+    assert Settings(_env_file=None).b_api_key_source == "auto"
 
 
 @pytest.mark.parametrize(

@@ -133,10 +133,10 @@ api:
     OMP_NUM_THREADS: "1"         # numpy/BLAS je Worker ein Thread, wie im Image (M93, D121); WEB_CONCURRENCY x 2 GiB passt ins Limit
     OPENBLAS_NUM_THREADS: "1"
     LLM_ENABLED: "true"
-    B_API_KEY_SOURCE: delegation # Delegations-Token, das der Proxy der b-api mit forwardDelegation mitschickt (D117)
+    B_API_KEY_SOURCE: delegation # streng: nur das Delegations-Token des Proxys der b-api, nie B_API_KEY (D117; Vorgabe im Code: auto, D122)
     # B_API_DELEGATION_HEADER: X-...  # nur, wenn der Proxy-Eintrag einen delegationHeader nennt; sonst Authorization
     B_API_PROVIDER: openai       # ohne Route: das Modell B_API_MODEL über /api/v1/llm/openai/
-    # B_API_ROUTE: kompendium   # steht eine Route drin, gilt sie (Router der b-api, D118); deploy/b-api/route-kompendium.json
+    # B_API_ROUTE: kompendium   # steht eine Route drin, gilt sie (D118); fehlt sie in der b-api, gpt-6-luna direkt (D123)
     B_API_MODEL: gpt-6-luna      # mit Route: die Parameterfamilie, die der Dienst schickt
     RATE_LIMIT: "0"              # die b-api begrenzt je Schlüssel (D104)
     UI_ENABLED: "false"

@@ -23,7 +23,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 AUTHORIZATION = "Authorization"
-KeySource = Literal["env", "request", "delegation"]
+KeySource = Literal["auto", "env", "request", "delegation"]
+# The b-api's delegation tokens start so (guide for services, chapter 2.2); its keys never do (D122)
+DELEGATION_PREFIX = "bdt_"
 X_API_KEY = "X-API-KEY"  # the b-api's name; HTTP headers ignore case, so the service's own X-API-Key is the same one
 # A b-api key had 36 characters; its delegation tokens (bdt_, an encrypted JWE, D117) run to some hundred. Far longer
 # is none, and a header is caller input: 8 KiB, the size most proxies allow a header line
@@ -70,13 +72,15 @@ def offered_key(
 ) -> RequestKey | None:
     """The b-api key a request brings, ``None`` without one.
 
-    ``request`` (D105): ``Authorization`` with a bearer token, else ``X-API-Key``; ``own_x_api_key``: X-API-Key carries
+    ``auto`` (D122, the default): a delegation token (``bdt_…``) in ``Authorization`` or in ``delegation_header``,
+    nothing else - a request without one takes the service's own key. ``request`` (D105): ``Authorization`` with a
+    bearer token, else ``X-API-Key``; ``own_x_api_key``: X-API-Key carries
     the service's own key (API_KEYS is set), so only Authorization can bring a b-api key. ``delegation`` (D117): the
     token of the b-api's proxy - the raw value of ``delegation_header`` where the proxy entry names one, sent back as a
     bearer, else a bearer token in ``Authorization``; never X-API-Key, which the proxy does not pass on and the b-api
     would read before the token. Raises ``UnusableKeyError`` for a value no header to the b-api could carry.
     """
-    if mode == "delegation":
+    if mode in ("delegation", "auto"):
         if delegation_header and (raw := headers.get(delegation_header.lower(), "")):
             _check(delegation_header, raw)
             return RequestKey(AUTHORIZATION, f"Bearer {raw}")
@@ -90,6 +94,10 @@ def offered_key(
         if name == AUTHORIZATION and value.split(maxsplit=1)[0].lower() != "bearer":
             # Basic credentials of a proxy in front of the service went to the b-api as the LLM key: only a bearer
             # token is one (D105 named the risk; review of 2026-10-17)
+            continue
+        if mode == "auto" and not value.split()[-1].startswith(DELEGATION_PREFIX):
+            # auto takes only what the b-api's proxy hands over; any other bearer - a login of a proxy in front of the
+            # service, a key of a direct caller - stays here, and the service's own key answers (D122)
             continue
         _check(name, value)
         return RequestKey(name, value)

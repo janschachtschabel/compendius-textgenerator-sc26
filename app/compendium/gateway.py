@@ -122,15 +122,18 @@ class LlmGateway:
             return self._status()
 
     def _status(self) -> dict[str, Any]:
+        fallback = self.client.route_fallback.active()
         if self.client.has_own_key:
             available = self.check is not None and self.check.ok and not self.client.suspended
         else:  # no model check without a key of its own (D105); a caller's key speaks only for its request
             available = not self.client.suspended
         return {
             "enabled": True,
-            "provider": self.client.provider,
+            # while the route is missing, the provider the model goes to directly (D123): what runs, not what is set
+            "provider": self.client.route_fallback.provider if fallback else self.client.provider,
             "model": self.client.model,
             "route": self.client.route or None,  # the b-api's routing (D97)
+            "route_missing": fallback,
             "available": available,
             # why not: the check names what it found at the start; a stop of the breaker, a key refused or a route
             # gone, said nothing here (review of 2026-10-09, D98)

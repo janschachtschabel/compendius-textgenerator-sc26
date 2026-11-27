@@ -45,7 +45,7 @@ def test_health_and_ready(client: TestClient) -> None:
         "route": None,  # only the router gets one (D97)
         "available": False,
         "host": "b-api.staging.openeduhub.net",  # derived from the repository, which is staging by default
-        "key": {"source": "env", "own_key": False},  # whose key the calls carry (D105), never the key itself
+        "key": {"source": "auto", "own_key": False},  # whose key the calls carry (D105, D122), never the key itself
     }
     assert client.get("/ready").status_code == 200
 
@@ -122,7 +122,10 @@ def test_build_llm_needs_the_switch_and_a_key_and_checks_the_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert build_llm(make_settings([], tmp_path, llm_enabled=False, b_api_key="k")) is None
-    assert build_llm(make_settings([], tmp_path, llm_enabled=True, b_api_key="")) is None
+    assert build_llm(make_settings([], tmp_path, llm_enabled=True, b_api_key="", b_api_key_source="env")) is None
+    # auto, the default, builds it without a key of its own: behind the b-api each request brings its token (D122)
+    keyless = build_llm(make_settings([], tmp_path, llm_enabled=True, b_api_key=""))
+    assert keyless is not None and not keyless.client.has_own_key and keyless.check is None
 
     fake = FakeBApi()
 
