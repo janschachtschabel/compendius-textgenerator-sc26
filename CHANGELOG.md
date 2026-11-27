@@ -7,6 +7,21 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## 2.28.0 – 2026-11-27
+
+Der Dienst erkennt den Weg der b-api selbst und nimmt eine Route, sobald es sie gibt.
+
+- **[Betrieb](docs/betrieb.md#updates):** Neue Vorgabe `B_API_KEY_SOURCE=auto`; ein gesetzter Wert gilt weiter. Compose und
+  Chart: nichts anzupassen.
+- **Neu (D122): `B_API_KEY_SOURCE=auto`**, die Vorgabe. Eine Anfrage mit Delegations-Token der b-api (`Bearer bdt_…`)
+  nimmt nur dieses, jede andere `B_API_KEY`; derselbe Dienst läuft hinter der b-api und ohne sie, ohne Einstellung.
+  Andere `Authorization`-Werte bleiben beim Dienst. Das Helm-Chart behält `delegation`.
+- **Neu (D123): Rückfall von der Route aufs Modell.** Kennt die b-api die Route aus `B_API_ROUTE` nicht, geht der
+  Aufruf an `B_API_MODEL` beim Anbieter, zehn Minuten lang, dann wieder die Route; `/health` zeigt `route_missing`.
+  `.env.example` trägt `B_API_ROUTE=kompendium` und `B_API_KEY_SOURCE=auto`.
+- **Doku:** Steckbrief mit Modell-Empfehlung für die Route (gpt-6-luna als Basis, gpt-5.6-luna bei Ausfall),
+  Leitfaden, Konfiguration, Betrieb, README.
+
 ## 2.27.0 – 2026-11-27
 
 Der Dienst hinter der umgestellten b-api (Delegations-Token statt Schlüssel), Route oder Modell, nach dem Leitfaden für
