@@ -107,7 +107,7 @@ class KnowledgeRequest(RequestModel):
         "60,000 (D59, D102), which this "
         "endpoint does not come near. Default: PRESET_DEFAULT, shipped best-quality-generated; llm-free on a server "
         "without an LLM (D68). An article_choice the request sets "
-        "wins; llm or llm-thorough on a server without an LLM is a 503.",
+        "wins; llm or llm-thorough on a server without an LLM is a 422.",
     )
     article_choice: ArticleChoice | None = Field(None, description=ARTICLE_CHOICE_HELP)
 
@@ -262,7 +262,7 @@ EXAMPLES = {
             "setzt article_choice wie im Kompendium - llm-free rule-based, balanced llm, die best-quality-Profile "
             "llm-thorough -, ein gesetztes "
             "article_choice geht vor. Die Knoten stammen aus der WLO-Staging; für eine andere Umgebung ersetzen. "
-            "Braucht LLM_ENABLED, sonst 503."
+            "Braucht LLM_ENABLED, sonst 422."
         ),
         "value": {
             "topic": "Linse",
@@ -319,14 +319,14 @@ def knowledge(
       profiles (LLM_MAX_TOKENS_PER_REQUEST_BEST_QUALITY, D59); this endpoint neither assigns nor writes, so nothing
       else of theirs applies.
 
-    ``llm`` or ``llm-thorough`` on a server without an LLM is a 503. The examples run from a topic alone to one
+    ``llm`` or ``llm-thorough`` on a server without an LLM is a 422. The examples run from a topic alone to one
     that sets every field.
 
     ``node_id`` takes topic, subject and context words from a node of an edu-sharing repository, as a
     compendium does: a collection's title, a material's article from its title and description (D47).
     ``repository`` names another allowed one. A topic sent along leads, and a material's own article joins as
     ``origin`` node when it links with the main article; ``node_article`` says how it was found. Unknown or
-    hidden node: 404, refused address: 422, failing repository: 502, no repository at all: 503.
+    hidden node: 404, refused address: 422, failing repository: 502, no repository at all: 422.
 
     A topic the archives do not have is a 404 carrying the resolution, so the answer names the
     alternatives instead of coming back empty; for a material without an article it asks for a topic.

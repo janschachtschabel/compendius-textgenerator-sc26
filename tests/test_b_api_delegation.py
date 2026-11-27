@@ -110,6 +110,14 @@ def test_the_delegation_header_has_to_be_a_header_name() -> None:
     assert Settings(_env_file=None, b_api_delegation_header="X-Bapi-Delegation").b_api_delegation_header
 
 
+@pytest.mark.parametrize("name", ["Authorization", "authorization", "X-API-Key", "x-api-key"])
+def test_the_delegation_header_is_neither_authorization_nor_x_api_key(name: str) -> None:
+    """Authorization is the default already (named, it went back as "Bearer Bearer …"); X-API-Key would reopen the
+    path D117 closes (review of 2026-11-27)."""
+    with pytest.raises(ValidationError, match="leer"):
+        Settings(_env_file=None, b_api_delegation_header=name)
+
+
 # --- The service ----------------------------------------------------------------------------------------------------
 
 
@@ -159,3 +167,18 @@ def test_health_names_delegation_and_no_key_of_its_own(
     with TestClient(create_app(delegation(sample_zims, tmp_path))) as client:
         llm = client.get("/health").json()["components"]["llm"]
     assert llm["key"] == {"source": "delegation", "own_key": False}
+
+
+def test_a_token_in_the_named_header_goes_out_as_a_bearer_and_alone(
+    sample_zims: dict[str, Path], tmp_path: Path, b_api: FakeBApi
+) -> None:
+    settings = delegation(sample_zims, tmp_path, b_api_delegation_header="X-Bapi-Delegation")
+    with TestClient(create_app(settings)) as client:
+        answer = client.post(
+            "/api/v2/compendium",
+            json={"topic": "Optik", "preset": "best-quality-generated"},
+            headers={"X-Bapi-Delegation": RAW},
+        )
+    assert answer.status_code == 200
+    assert b_api.requests and {r.headers["authorization"] for r in b_api.requests} == {f"Bearer {RAW}"}
+    assert not any("x-api-key" in r.headers or "x-bapi-delegation" in r.headers for r in b_api.requests)

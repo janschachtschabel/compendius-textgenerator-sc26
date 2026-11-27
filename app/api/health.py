@@ -58,7 +58,7 @@ def _read_components(request: Request) -> dict[str, Any]:
         if llm is not None
         else {
             "enabled": False,
-            "provider": settings.b_api_provider,
+            "provider": settings.b_api_endpoint_provider,  # router once a route is set (D118)
             "model": settings.b_api_model,
             "route": settings.b_api_route_name or None,
             "available": False,

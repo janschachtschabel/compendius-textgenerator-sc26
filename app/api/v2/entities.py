@@ -272,7 +272,7 @@ def entities(
     ``node_id`` instead of ``text`` reads title, description and keywords of a node of an edu-sharing repository,
     with the account of the configured repository if it has one (D112), and returns that text under ``text``;
     ``start`` and ``end`` count in it. Not both: 422. Unknown or hidden node: 404, refused ``repository``: 422,
-    failing repository, or one that did not answer within ``REQUEST_TIMEOUT_S``: 502, none at all: 503.
+    failing repository, or one that did not answer within ``REQUEST_TIMEOUT_S``: 502, none at all: 422.
 
     **What each profile does here** (D62). ``preset`` sets ``methods`` where the request leaves it open; without it
     the server's profile applies (PRESET_DEFAULT, shipped best-quality-generated; llm-free on a server without an
@@ -285,7 +285,7 @@ def entities(
 
     No profile sets ``link_check: llm``: the check raised the precision to 0.94 but dropped a third of the fitting
     entities (F1 0.76), for about 820 tokens and 2 s more; a request that wants a short, sure list sets it. A profile
-    or switch that needs an LLM on a server without one is a 503 that names llm-free; while the b-api is not
+    or switch that needs an LLM on a server without one is a 422 that names llm-free; while the b-api is not
     available ner and dictionary stand in for llm, every link stays, and ``note`` says why. The examples go from a
     text alone over llm-free and the check to one that sets every field a text goes with.
     """

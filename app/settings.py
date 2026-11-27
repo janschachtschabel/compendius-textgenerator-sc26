@@ -427,6 +427,10 @@ class Settings(BaseSettings):
         name = value.strip()
         if name and not _HEADER_NAME.fullmatch(name):
             raise ValueError("B_API_DELEGATION_HEADER muss ein Header-Name sein (Buchstaben, Ziffern, Bindestrich)")
+        if name.lower() in ("authorization", "x-api-key"):
+            # Authorization is the default: named, its "Bearer …" went back as "Bearer Bearer …". X-API-Key would take
+            # a caller's key as the token, the path D117 closes (review of 2026-11-27)
+            raise ValueError(f"B_API_DELEGATION_HEADER={name}: für Authorization leer lassen; X-API-Key ist kein Token")
         return name
 
     @field_validator("edu_sharing_base_url")

@@ -81,7 +81,7 @@ SEARCH_PRESET_HELP = (
     "- **best-quality-generated** and **best-coverage-generated**: here the same as best-quality; they differ only in "
     "part 1 of a compendium.\n\n"
     "A profile that needs the LLM for this search - the three best-* profiles always, balanced with mode=topic - is a "
-    "503 on a server without one (LLM_ENABLED, B_API_KEY)."
+    "422 on a server without one (LLM_ENABLED, B_API_KEY)."
 )
 SEARCH_CHECK_HELP = (
     "Who judges the elements the rules found (D58); default: the profile's - rule-based in llm-free and balanced, "
@@ -93,7 +93,7 @@ SEARCH_CHECK_HELP = (
     "0 does not fit - and what does not fit leaves the answer; the others carry the rating in note. It reads all "
     "hits, not only the first limit ones: 80 to 90 tokens per element, and total_hits says how many there are. 74 "
     "to 79 % fit, and no element two raters called fitting was dropped (M32). What the budget or the time leaves "
-    "unrated keeps the rules' decision, and llm.curriculum_check says why. Without a configured LLM a 503."
+    "unrated keeps the rules' decision, and llm.curriculum_check says why. Without a configured LLM a 422."
 )
 
 
@@ -269,7 +269,7 @@ def lehrplan_search(
     element it rates 1 as well (D80). ``preset`` names the profile in effect, ``llm`` what the LLM did (article
     choice, check) and ``llm_tokens`` what it cost; both are ``null`` when no LLM was asked.
 
-    **When it refuses.** A profile or ``curriculum_check`` that needs an LLM on a server without one: 503. A subject
+    **When it refuses.** A profile or ``curriculum_check`` that needs an LLM on a server without one: 422. A subject
     outside the two subject vocabularies of edu-sharing: 422 that lists the school subjects; only the 37 subjects of
     config/subjects.yaml have curriculum words, any other one narrows nothing and ``subject_terms`` stays empty
     (D51). An empty answer usually means an empty cache rather than no match; the operator sees which it is

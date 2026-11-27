@@ -62,7 +62,7 @@ EXAMPLES = {
         "description": (
             "link_check llm, in keinem Profil voreingestellt: Präzision 0,94 statt 0,70, aber ein Drittel der "
             "passenden Entitäten fällt weg (F1 0,76 statt 0,78; D62). Für eine kurze, sichere Liste. Braucht "
-            "LLM_ENABLED und B_API_KEY, sonst 503."
+            "LLM_ENABLED und B_API_KEY, sonst 422."
         ),
         "value": {
             "text": "Alexander von Humboldt reiste 1799 nach Südamerika.",
@@ -107,7 +107,7 @@ METHODS_HELP = (
     "disambiguation page, is left out. F1 0.78 at a precision of 0.70 and a recall of 0.89 - of 269 linked articles "
     "one meant something else -, about 800 tokens and 4 s. Needs an LLM and archives.\n\n"
     "A way that cannot work here is left out, and when none can the answer is a 503. llm on a server without a "
-    "configured LLM (LLM_ENABLED, B_API_KEY) is a 503; while the b-api is not available, or when its answer holds no "
+    "configured LLM (LLM_ENABLED, B_API_KEY) is a 422; while the b-api is not available, or when its answer holds no "
     "readable entry, ner and dictionary take its place, and note and llm.fallback say why. An answer cut off by the "
     "limit of the output keeps its complete entries; on a word both the LLM and a rule found, the LLM's title wins."
 )
@@ -122,14 +122,14 @@ LINK_CHECK_HELP = (
     "of the fitting entities, not only minor ones. So no profile sets it; take it where a short list of sure entities "
     "matters more than a complete one. About 820 tokens and 2 s more (0.8 to 4.2 s). On the links of ner and "
     "dictionary it raised the precision from 0.29 to 0.58, F1 0.51 instead of 0.38 (M36).\n\n"
-    "llm on a server without a configured LLM is a 503, and with link false a 422; while the b-api is not available, "
+    "llm on a server without a configured LLM is a 422, and with link false a 422; while the b-api is not available, "
     "or when its answer holds no readable grade, every link stays, and note and llm.fallback say why."
 )
 PRESET_HELP = (
     "The profile (D41, D53, D62); here it sets methods, and a switch the request sets itself wins. "
     "Without a preset the server's profile applies (PRESET_DEFAULT, shipped best-quality-generated; llm-free on a "
     "server without an LLM, D68). Every profile but llm-free needs an LLM (LLM_ENABLED, B_API_KEY); on a server "
-    "without one a request that names such a profile is a 503 that says so.\n\n"
+    "without one a request that names such a profile is a 422 that says so.\n\n"
     "- **llm-free**: ner and dictionary; F1 0.38, no tokens.\n"
     "- **balanced**: the LLM names the entities (methods llm); F1 0.78, about 800 tokens and 4 s.\n"
     "- **best-quality**: as balanced. The LLM's check of the links (link_check llm) raised the precision but lowered "

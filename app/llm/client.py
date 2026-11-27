@@ -86,7 +86,9 @@ _KEPT_HEADERS = frozenset({"content-type", "retry-after", "x-error-source"})
 # The names of models answering behind a route a worker notes in its log: the field comes from upstream (D98)
 MAX_NOTED_MODELS = 32
 # A b-api without the routing answers the router's paths with 404 (D98)
-_NO_ROUTER = "die b-api kennt kein Routing; B_API_PROVIDER und B_API_BASE_URL prüfen, nicht jede b-api hat es schon"
+_NO_ROUTER = (
+    "die b-api kennt kein Routing; B_API_ROUTE, B_API_PROVIDER und B_API_BASE_URL prüfen, nicht jede b-api hat es"
+)
 
 Message = Mapping[str, str]
 

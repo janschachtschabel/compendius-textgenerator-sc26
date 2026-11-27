@@ -115,7 +115,7 @@ def read_node(
     one must be an allowed host over https (``EDU_SHARING_REPOSITORIES``). The configured repository is read with
     its account if it has one (D112), any other one without credentials. Refused address: 422, unknown or
     hidden node: 404, failing repository: 502,
-    none configured and none named: 503.
+    none configured and none named: 422.
 
     **Profiles.** No profile changes this preview, so it takes no ``preset``: it always shows what the rules derive.
     A request with the node is where the profile acts - in llm-free the rules find a material's article as shown

@@ -47,7 +47,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             "(D63), und entscheidet, wo die Regeln beim Artikel unsicher sind - hier das mehrdeutige Wort Linse. 91 "
             "von 94 Hauptartikeln richtig (M35). Passung zum Thema 3,7 bei Themen mit eigenem Artikel, 2,8 bei "
             "Sammelthemen, 1,2 bei Themen mit Aspekt; Teil 1 5,0 s und 530 Tokens (M52). Teil 2 wie llm-free. Ohne "
-            "konfiguriertes LLM ist die Anfrage ein 503."
+            "konfiguriertes LLM ist die Anfrage ein 422."
         ),
         "value": {"topic": "Physik: Linse", "parts": ["world"], "preset": "balanced"},
     },
@@ -162,7 +162,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             "(hybrid_light, bm25, char_tfidf, lexicon_only oder llm; die Liste mit Güte, Zeit und Kosten steht unter "
             "GET /api/v2/matching/strategies). extraction wählt die Sätze, generation formuliert die Bausteine, "
             "enrichment entscheidet, ob das Modell eigenes Wissen beisteuern darf. Ohne konfiguriertes LLM ist ein "
-            "LLM-Schalter ein 503; ist die b-api nur gerade nicht erreichbar, laufen die Regeln, und audit sagt "
+            "LLM-Schalter ein 422; ist die b-api nur gerade nicht erreichbar, laufen die Regeln, und audit sagt "
             "hinterher, was wirklich lief."
         ),
         "value": {
@@ -201,7 +201,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             "collection_id ist die Knoten-ID der Sammlung im Repository, hier eine aus der Staging - für "
             "eine andere Umgebung ersetzen. Teil 3 braucht EDU_SHARING_BASE_URL; fehlt sie, bleibt Teil 3 aus und "
             "parts_status.collection sagt unavailable, und nur wenn kein angefragter Teil erzeugbar ist - oder das "
-            "Thema allein aus der Sammlung käme -, antwortet der Endpunkt 503. Mit collection_id braucht Teil 3 "
+            "Thema allein aus der Sammlung käme -, antwortet der Endpunkt 422. Mit collection_id braucht Teil 3 "
             "keinen Artikel in den Archiven."
         ),
         "value": {
@@ -289,7 +289,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             "Teil 2 ein. preset setzt die Schalter, jeder hier gesetzte geht ihm vor. existing_markdown ist ein "
             "früheres Kompendium, hier gekürzt auf einen redaktionell geprüften Baustein; mit regenerate_sections "
             "entstehen nur die genannten Bausteine neu, alle anderen bleiben wortgleich. Die Knoten stammen aus der "
-            "WLO-Staging - für eine andere Umgebung ersetzen. Braucht LLM_ENABLED und B_API_KEY, sonst 503."
+            "WLO-Staging - für eine andere Umgebung ersetzen. Braucht LLM_ENABLED und B_API_KEY, sonst 422."
         ),
         "value": {
             "topic": "Optik",

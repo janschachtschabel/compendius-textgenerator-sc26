@@ -49,7 +49,7 @@ def collection_overview(
     holds, without an LLM in all five profiles (llm-free, balanced, best-quality, best-quality-generated,
     best-coverage-generated).
 
-    Unknown collection, or one hidden from the reader: 404. Repository unreachable: 502; none configured: 503. The
+    Unknown collection, or one hidden from the reader: 404. Repository unreachable: 502; none configured: 422. The
     endpoint keeps to ``REQUEST_TIMEOUT_S``: no request to the repository starts after it, and none waits longer. If
     it runs out, ``summary.incomplete`` is set and the text says which lists stayed short; before the collection and a
     page of its contents came, the answer is a 502 naming the time budget. A listing longer than 20,000 materials, a

@@ -212,7 +212,9 @@ def log_defaults(settings: Settings, service: CompendiumService, templates: Temp
     )
     if service.default_preset != settings.preset_default:
         log.info(
-            "PRESET_DEFAULT=%s applies once an LLM is configured (LLM_ENABLED, B_API_KEY)", settings.preset_default
+            "PRESET_DEFAULT=%s applies once an LLM is configured (LLM_ENABLED and B_API_KEY or a key source of the "
+            "request)",
+            settings.preset_default,
         )
     try:
         templates.get(settings.template_default)

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api.errors import JsonResponse
+from app.api.errors import JsonResponse, error_body
 from app.api.metrics import METRICS_PATH
 from app.api.paths import route_path
 
@@ -30,7 +30,7 @@ class InternalOnly:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and is_internal(route_path(scope)) and _server_port(scope) != self.port:
             scope[REFUSED_INTERNAL] = True
-            await JsonResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+            await JsonResponse(error_body("Not Found"), status_code=404)(scope, receive, send)
             return
         await self.app(scope, receive, send)
 

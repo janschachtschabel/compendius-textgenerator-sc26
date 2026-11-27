@@ -50,3 +50,27 @@ def test_an_error_answer_names_the_trace_the_caller_sent(client: TestClient) -> 
 def test_a_body_too_large_names_its_trace_too(client: TestClient) -> None:
     answer = client.post("/api/v2/entities", content=b"x" * 2_000_000, headers={"content-type": "application/json"})
     assert answer.status_code == 413 and _HEX32.fullmatch(answer.json()["trace_id"])
+
+
+def test_a_refused_key_and_a_reached_limit_name_their_trace(sample_zims: dict[str, Path], tmp_path: Path) -> None:
+    settings = make_settings(sample_zims.values(), tmp_path / "state", api_keys="k" * 32, rate_limit=1)
+    with TestClient(create_app(settings)) as client:
+        refused = client.post("/api/v2/entities", json={"text": "Optik"})
+        assert refused.status_code == 401 and _HEX32.fullmatch(refused.json()["trace_id"])
+        headers = {"X-API-Key": "k" * 32}
+        client.post("/api/v2/entities", json={"text": "Optik"}, headers=headers)
+        limited = client.post("/api/v2/entities", json={"text": "Optik"}, headers=headers)
+    assert limited.status_code == 429 and _HEX32.fullmatch(limited.json()["trace_id"])
+
+
+def test_an_unhandled_error_names_its_trace_beside_the_request_id(sample_zims: dict[str, Path], tmp_path: Path) -> None:
+    app = create_app(make_settings(sample_zims.values(), tmp_path / "state"))
+
+    def broken() -> None:
+        raise RuntimeError("kaputt")
+
+    app.add_api_route("/api/v2/kaputt", broken)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        answer = client.get("/api/v2/kaputt")
+    body = answer.json()
+    assert answer.status_code == 500 and body["request_id"] and body["trace_id"] == answer.headers["x-b3-traceid"]

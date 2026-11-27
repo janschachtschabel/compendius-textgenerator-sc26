@@ -9,7 +9,7 @@ profile asked for them after M30, where the models were the slowest and weakest 
 A topic or a node is asked about through part 1 of its compendium, and that part 1 is always made without an LLM
 (D55, Jan): fast, free, and the same knowledge whatever stage asks about it. Without a method the profile picks
 one: llm-free and balanced the rules, the profiles that pay for an LLM anyway the LLM. llm falls back to the rules
-while the b-api is not available, and without a configured LLM it is a 503. The answer names the stage that
+while the b-api is not available, and without a configured LLM it is a 422. The answer names the stage that
 actually produced the pairs, why the asked-for one did not, and how many pairs came when the text held fewer than
 were asked for.
 
@@ -81,7 +81,7 @@ def _default_profile(request: Request) -> Preset:
 
 
 def _refuse_llm_without_one(request: Request, needed: list[str], profile: str, *, defaulted: bool) -> None:
-    """What needs an LLM on a server without one is a 503 (D53), as the LLM switches of a compendium are.
+    """What needs an LLM on a server without one is a 422 (D53), as the LLM switches of a compendium are.
 
     Without the archives there is no service to ask; the stage then falls back and says so, as before.
     """
@@ -199,7 +199,7 @@ EXAMPLES = {
     "4 · Thema, Profil best-quality": {
         "summary": "Die b-api schreibt die Paare; als einzige Stufe kann sie Bildungsstufen zuordnen",
         "description": (
-            "Braucht LLM_ENABLED und B_API_KEY, sonst antwortet der Dienst mit 503. levels nimmt auch die "
+            "Braucht LLM_ENABLED und B_API_KEY, sonst antwortet der Dienst mit 422. levels nimmt auch die "
             "Schreibweise des Vokabulars (Sekundarstufe I, Sekundarstufe 1 oder die Begriffs-URI). Teil 1 und die "
             "Paare teilen sich ein Token-Budget und eine Frist. Auf sechs Themen 99 von 120 Paaren mangelfrei, rund "
             "2.400 Tokens je Text (M30)."
@@ -271,7 +271,7 @@ EXAMPLES = {
             "Artikelwahl mit, article_choice llm lässt das LLM den Artikel wählen. preset wählt das Verfahren, method "
             "geht ihm vor. count ist eine Obergrenze, max_answer_length kürzt die Antworten, levels verteilt die Paare "
             "auf Bildungsstufen (nur llm). Teil 1 und die Paare teilen sich die 200.000 Tokens je Anfrage von "
-            "best-quality (D59, D102) und eine Frist. Braucht LLM_ENABLED, sonst 503."
+            "best-quality (D59, D102) und eine Frist. Braucht LLM_ENABLED, sonst 422."
         ),
         "value": {
             "topic": "Optik",
@@ -317,7 +317,7 @@ def qa(payload: Annotated[QaRequest, Body(openapi_examples=EXAMPLES)], request: 
       and ``note`` says why.
 
     ``llm_tokens`` says what the LLM cost, part 1 and the pairs together; it is null when no LLM was called.
-    A profile or ``method`` that needs an LLM on a server without one is a 503. A ``text`` or ``topic`` of blanks is a
+    A profile or ``method`` that needs an LLM on a server without one is a 422. A ``text`` or ``topic`` of blanks is a
     422; a text without prose to ask about - only headings, lists or sources - is a 404, as is a topic whose part 1
     holds no text. The examples run from a topic
     alone over one per profile to one that sets every field but ``text``, which only goes alone.

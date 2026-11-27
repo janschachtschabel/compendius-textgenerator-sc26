@@ -84,7 +84,7 @@ class QaRequest(RequestModel):
         "(D61). Default: rule-based for a topic whatever the profile (D55); for a node the profile's - llm in "
         "balanced, llm-thorough in best-quality, best-quality-generated and best-coverage-generated, since the rules "
         "find the article of a material in only about half of the cases. llm and llm-thorough need LLM_ENABLED, else "
-        "the request is a 503",
+        "the request is a 422",
     )
     method: Method | None = Field(
         None,
@@ -97,7 +97,7 @@ class QaRequest(RequestModel):
         "without the spaCy model it falls back to four templates. llm lets the b-api write the pairs; with a topic "
         "or node, part 1 and the pairs share one token budget and one deadline (the profile's: "
         "LLM_MAX_TOKENS_PER_REQUEST, in the three best-* profiles LLM_MAX_TOKENS_PER_REQUEST_BEST_QUALITY, D59; "
-        "REQUEST_TIMEOUT_S). llm without a configured LLM is a 503; while the b-api is not available it falls back "
+        "REQUEST_TIMEOUT_S). llm without a configured LLM is a 422; while the b-api is not available it falls back "
         "to rule-based, and note says why. Over six topics with 20 pairs asked each, two judges found 58 of 95 "
         "rule-based pairs flawless since D60 (M34; 48 of 96 before) and 99 of 120 llm pairs (M30). The stages models "
         "and parse-based are gone (D57): "
