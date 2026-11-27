@@ -2,7 +2,7 @@
 
 import os
 
-__version__ = "2.28.0"
+__version__ = "2.28.1"
 
 
 def revision() -> str | None:

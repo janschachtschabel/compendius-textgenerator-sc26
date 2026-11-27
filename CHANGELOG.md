@@ -7,6 +7,14 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## 2.28.1 – 2026-11-27
+
+Der Rauchtest des Images und die Beschreibung einer Alarmregel erwarteten für ein LLM-Profil ohne LLM noch 503; seit
+D119 ist es 422. Der Code ist derselbe wie in 2.28.0, das nie als Image veröffentlicht wurde (wie 2.27.0: die CI lief
+nicht).
+
+- **[Betrieb](docs/betrieb.md#updates):** wie 2.28.0.
+
 ## 2.28.0 – 2026-11-27
 
 Der Dienst erkennt den Weg der b-api selbst und nimmt eine Route, sobald es sie gibt.
