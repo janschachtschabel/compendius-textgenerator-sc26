@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/janschachtschabel/compendius-textgenerator-sc26.git",
-      "revision": "fad3ba158e9c0051fce9f218bdefd2ad05141b92"
+      "revision": "fc0ae04d9fdfca2651bb62c2e96a758f0bcd1f25"
     },
     "translations": {
       "page.title": "{title} Diagramm",
@@ -572,9 +572,9 @@
       "sources": [
         {
           "path": "README.md",
-          "line": 1203,
-          "end_line": 1212,
-          "label": "Delegations-Token der b-api (D117)"
+          "line": 1207,
+          "end_line": 1217,
+          "label": "Delegations-Token, Vorgabe auto (D117, D122)"
         },
         {
           "path": "deploy/helm/compendious-text-generator/values.yaml",
@@ -584,8 +584,8 @@
         },
         {
           "path": "docs/betrieb.md",
-          "line": 262,
-          "end_line": 262,
+          "line": 263,
+          "end_line": 263,
           "label": "Aufruf über /api/v1/proxy/<dienst>"
         }
       ]
@@ -680,8 +680,8 @@
         },
         {
           "path": "app/settings.py",
-          "line": 395,
-          "end_line": 409,
+          "line": 398,
+          "end_line": 412,
           "label": "PUBLIC_PORT 8000, INTERNAL_PORT 9000 (D111)"
         }
       ]
@@ -816,8 +816,8 @@
         },
         {
           "path": "app/llm/client.py",
-          "line": 185,
-          "end_line": 187,
+          "line": 200,
+          "end_line": 202,
           "label": "Wiederholung, Schutzschalter"
         }
       ]
@@ -844,14 +844,14 @@
         },
         {
           "path": "app/llm/client.py",
-          "line": 724,
-          "end_line": 725,
+          "line": 786,
+          "end_line": 787,
           "label": "Schlüssel und B3-Header"
         },
         {
           "path": "app/settings.py",
           "line": 270,
-          "end_line": 304,
+          "end_line": 307,
           "label": "B_API_KEY_SOURCE, B_API_ROUTE (D117, D118)"
         }
       ]
@@ -1450,11 +1450,11 @@
       "dot": "violet",
       "title": "b-api: Token, Route, Limits",
       "items": [
-        "B_API_KEY_SOURCE=delegation (D117, Vorgabe im Chart): das Delegations-Token bdt_… geht unverändert nur an die b-api, nie X-API-Key, nie B_API_KEY",
-        "Ohne Token läuft die Anfrage llm-free und nennt den Grund; env nimmt B_API_KEY (Compose), request ist der frühere Weg",
+        "Vorgabe B_API_KEY_SOURCE=auto (D122): bringt die Anfrage ein Delegations-Token bdt_…, geht nur dieses unverändert an die b-api, sonst B_API_KEY",
+        "delegation (Chart, D117) ist die strenge Form: nie X-API-Key, nie B_API_KEY, ohne Token llm-free; env nimmt immer B_API_KEY",
         "Lehnt die b-api den Schlüssel ab (401, 402, 403, 429 nach den Versuchen) oder setzt sie seine Route aus, läuft der Rest der Anfrage llm-free; das Log nennt es einmal",
         "Kein Tagesbudget im Dienst (D104): die b-api setzt die Limits je Schlüssel, der Dienst begrenzt nur je Anfrage",
-        "Steht B_API_ROUTE drin, geht jeder Aufruf an den Router (D118); sonst B_API_MODEL über B_API_PROVIDER (openai, gpt-6-luna)"
+        "Steht B_API_ROUTE drin, geht jeder Aufruf an den Router (D118); kennt die b-api die Route nicht, 10 min gpt-6-luna direkt (D123)"
       ]
     },
     {

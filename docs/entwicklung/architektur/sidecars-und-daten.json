@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/janschachtschabel/compendius-textgenerator-sc26.git",
-      "revision": "fad3ba158e9c0051fce9f218bdefd2ad05141b92"
+      "revision": "fc0ae04d9fdfca2651bb62c2e96a758f0bcd1f25"
     },
     "translations": {
       "page.title": "{title} Diagramm",
@@ -864,8 +864,8 @@
         },
         {
           "path": "app/settings.py",
-          "line": 564,
-          "end_line": 567,
+          "line": 567,
+          "end_line": 570,
           "label": "sonst STATE_DIR"
         },
         {

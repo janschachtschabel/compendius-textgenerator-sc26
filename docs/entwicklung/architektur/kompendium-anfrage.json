@@ -13,7 +13,7 @@
     ],
     "repository": {
       "url": "https://github.com/janschachtschabel/compendius-textgenerator-sc26.git",
-      "revision": "fad3ba158e9c0051fce9f218bdefd2ad05141b92"
+      "revision": "fc0ae04d9fdfca2651bb62c2e96a758f0bcd1f25"
     },
     "translations": {
       "page.title": "{title} Diagramm",
@@ -633,14 +633,14 @@
         },
         {
           "path": "app/llm/client.py",
-          "line": 724,
-          "end_line": 725,
+          "line": 786,
+          "end_line": 787,
           "label": "Schlüssel und B3-Header"
         },
         {
           "path": "app/llm/client.py",
-          "line": 649,
-          "end_line": 669,
+          "line": 711,
+          "end_line": 731,
           "label": "Ablehnung: Rest llm-free"
         }
       ]
@@ -924,9 +924,9 @@
       "dot": "rose",
       "title": "Token und b-api",
       "items": [
-        "Mit B_API_KEY_SOURCE=delegation nimmt take_b_api_key das Delegations-Token aus Authorization (oder B_API_DELEGATION_HEADER), nur für diese Anfrage",
-        "Jeder LLM-Aufruf schickt es unverändert an die b-api, nie X-API-Key oder B_API_KEY; ohne Token llm-free; direkte Aufrufer: API_KEYS",
-        "Route gesetzt: Router der b-api (D118); sonst B_API_MODEL über B_API_PROVIDER, Vorgabe openai mit gpt-6-luna",
+        "Mit B_API_KEY_SOURCE=auto (Vorgabe) oder delegation nimmt take_b_api_key das Delegations-Token aus Authorization (oder B_API_DELEGATION_HEADER), nur für diese Anfrage",
+        "Jeder LLM-Aufruf schickt es unverändert an die b-api, nie X-API-Key; ohne Token B_API_KEY (auto) oder llm-free (delegation)",
+        "Route gesetzt: Router der b-api (D118), fehlt sie dort, B_API_MODEL direkt (D123); sonst B_API_MODEL über B_API_PROVIDER",
         "Mit jedem Aufruf an b-api und edu-sharing gehen X-B3-TraceId, X-B3-SpanId, X-B3-Sampled und traceparent mit dem Span der Anfrage, dazu x-client-trace-id und X-Request-ID (D115)"
       ]
     },
