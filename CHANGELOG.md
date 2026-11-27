@@ -7,6 +7,32 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## 2.27.0 – 2026-11-27
+
+Der Dienst hinter der umgestellten b-api (Delegations-Token statt Schlüssel), Route oder Modell, nach dem Leitfaden für
+Dienste vom 17.–19.11.2026.
+
+- **[Betrieb](docs/betrieb.md#updates):** Vor dem Update prüfen: eine gesetzte `B_API_ROUTE` gilt jetzt auch ohne
+  `B_API_PROVIDER=router`; Lücken der Konfiguration antworten 422 statt 503; im Helm-Chart ist die NetworkPolicy aus,
+  `B_API_KEY_SOURCE=delegation` die Vorgabe und `B_API_KEY` kein Secret mehr. Compose: nichts anzupassen.
+- **Neu (D117): `B_API_KEY_SOURCE=delegation`.** Das Delegations-Token `bdt_…` des Proxys der b-api
+  (`forwardDelegation`) geht aus `Authorization` oder aus dem Header in `B_API_DELEGATION_HEADER` unverändert an die
+  b-api zurück, nie ein `X-API-Key` der Anfrage, nie `B_API_KEY`. Eine Anfrage ohne Token läuft ohne LLM und nennt den
+  Grund. Tokens und Schlüssel bis 8 KiB, auch mit `request` (bisher 1.024 Zeichen). `env` und `request` unverändert.
+- **Neu (D118): Route oder Modell.** Eine gesetzte `B_API_ROUTE` schickt jeden LLM-Aufruf an den Router der b-api,
+  ohne Route geht `B_API_MODEL` an den Anbieter; Parallelität, Frist und Modellprüfung folgen dem Endpunkt. Die
+  vorgeschlagene Route `kompendium` (`deploy/b-api/route-kompendium.json`) hat nur noch gpt-6-luna und gpt-5.6-luna.
+- **Geändert (D119):** kein LLM, kein Repository, kein erzeugbarer Teil antworten 422 statt 503; jede Fehlerantwort
+  trägt `trace_id` (wie der Header `X-B3-TraceId`).
+- **Chart (D120, D121):** NetworkPolicy standardmäßig aus, bis die Plattform die Namespaces nennt; `OMP_NUM_THREADS=1`
+  und `OPENBLAS_NUM_THREADS=1` im Image und im Chart (M93: ohne messbaren Nachteil).
+- **Review vom 27.11.2026, behoben:** OpenAPI-Texte nennen 422 statt 503 für Lücken der Konfiguration;
+  `B_API_DELEGATION_HEADER` nimmt weder `Authorization` noch `X-API-Key`; die 404 eines internen Pfads trägt
+  `trace_id`; `/health` nennt den gerufenen Endpunkt auch ohne LLM.
+- **Doku:** Leitfaden für Dienste nach der Confluence-Fassung (neu: 2.4, 7, 8), Steckbrief (Kurzbeschreibung,
+  „Ruft selbst die b-api?“, Abhängigkeiten, Begründungen), Aufrufe, Konfiguration, Betrieb, Anforderungen, README mit
+  englischer Kurzfassung, Grafiken und Systemübersicht.
+
 ## 2.26.1 – 2026-11-05
 
 Nur Doku, der Code ist derselbe wie in 2.26.0.
