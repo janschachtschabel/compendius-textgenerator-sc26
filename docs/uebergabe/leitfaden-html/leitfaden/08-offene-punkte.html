@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>8. Offene Punkte</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>8. Offene Punkte</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="07-anpassungen.html">7. Anpassungen</a></p>
+<h2>Mit dem b-api-Team</h2>
+<p>Beantwortet (Stand 10.11.2026):</p>
+<ul>
+<li>Welche Kopfzeile kommt beim Dienst an? → Delegations-Token <code>bdt_…</code> in <code>Authorization</code> oder im <code>delegationHeader</code>,
+höchstens 6 h, nur solange der Aufruf läuft.</li>
+<li>Wie steht die vom Repository ausgewiesene Person in einer Anfrage? → eingefroren im Token, nachgewiesen über die
+User-Assertion des Repository-Proxys <code>/bapi/**</code>.</li>
+<li>Rechte im Flow: Person oder Dienstkonto? → immer die Person; kein Dienstkonto als Rückfall.</li>
+<li>Rückfall-Schlüssel: entfällt; der Dienst reicht bei allen Dienstaufrufen nur das empfangene Token durch.</li>
+</ul>
+<p>Offen:</p>
+<ul>
+<li><strong>Job-Start durch Dienste:</strong> Der Chatbot kann mit dem Delegations-Token keinen Flow starten. Empfohlen: Start durch die
+Person über <code>/bapi/**</code> aus Frontend oder Repository, der Chatbot liest höchstens Ergebnisse. Alternative: Der Flow
+ruft den Dienst per <code>proxy:&lt;name&gt;</code> auf. Entscheidung mit T6.</li>
+<li><strong>Gäste und Kosten:</strong> Was dürfen Gast-Aufrufe ohne Person per Delegation? Landen die Kosten delegierter Aufrufe auf
+dem Schlüssel des Aufrufers?</li>
+<li>Lesen ohne Person für öffentliche Inhalte und die Kinderliste eines Knotens als nächster edu-sharing-Pfad.</li>
+<li><strong>Streams und lange Antworten:</strong> Kommen <code>text/event-stream</code> und lange Antworten durch den Proxy für Dienste, und gilt
+dort der 30-s-Abbruch?</li>
+<li><strong>Schreiben über Kestra:</strong> Funktioniert der freigegebene Flow <code>node-metadata-write</code> mit eingefrorener Person?</li>
+<li><strong>Lokale Entwicklung:</strong> Gibt es auf Staging einen Weg, für einen Testnutzer ein Delegations-Token zu bekommen? Gilt
+ein eigener Dev-Schlüssel direkt an der b-api weiter für LLM-Pfade?</li>
+<li><strong>Start über den Repository-Proxy:</strong> Wer trägt Kosten und Quota, an welchem Schlüssel wird ein Flow freigegeben, und
+teilen sich alle Benutzer die Grenze von 20 unfertigen Jobs?</li>
+<li><strong>Volltexte:</strong> Welchen HTTP-Code und Body liefert <code>…/nodes/{id}/text</code> bei nicht unterstützten Formaten, Scans und
+Fehlern der Text-Extraktion? Gibt es eine Längengrenze, und bleibt der Pfad? Ist <code>url-fulltext</code> auf Staging und in
+Produktion aktiv?</li>
+<li>Ob die b-api Antworten eines Dienstes ohne Delegation zwischenspeichert.</li>
+</ul>
+<h2>Mit T6 und in T4</h2>
+<ul>
+<li>Namespaces von Ingress-Controller und Monitoring für die NetworkPolicy.</li>
+<li>Aufteilung beim Helm-Chart: T4 liefert, T6 prüft und testet auf Staging.</li>
+<li>Speicherort für strukturierte Volltexte (Markdown) entscheiden: wer entscheidet, wer setzt um (Kapitel 5).</li>
+<li>Ende-zu-Ende-Test PDF → Volltext → Metadaten → Schreiben mit Start über den Repository-Proxy bestätigen.</li>
+<li>Ob T6 neben <code>x-client-trace-id</code> die B3-Header auswertet (Kapitel 2.3).</li>
+</ul>
+<h2>Änderungen dieser Fassung (17.–19.11.2026)</h2>
+<table>
+<thead>
+<tr>
+<th>Kapitel</th>
+<th>Änderung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kurzcheckliste</td>
+<td>Token statt Schlüssel durchreichen; Readiness-Probe ohne Abhängigkeiten</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Repository-Zugriff nur mit verifizierter Person; MCP-Dienste; Fehlerklassen; Pläne in Stücken; Nachlesen nach Schreiben</td>
+</tr>
+<tr>
+<td>2.1</td>
+<td>Token statt Schlüssel; Auswahl und Ausweichen im Router; unterstützte Endpunkte; Cache-Regeln; neue Fehlermeldungen; <code>…/limited</code>-Varianten</td>
+</tr>
+<tr>
+<td>2.2</td>
+<td>weitgehend neu: <code>forwardDelegation</code>, Delegations-Token, User-Assertion, Repository-Proxy, Fehlersuche, Testen in Stufen</td>
+</tr>
+<tr>
+<td>2.3</td>
+<td>Trace-Werte prüfen, Pseudonyme, Metrik-Labels</td>
+</tr>
+<tr>
+<td>2.4</td>
+<td>neu</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Proben getrennt; Grenzen je Schlüssel; X-Forwarded-For; Ingress auf fremdem Host; RWO-Volumes; sauberes Beenden der API</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Release-Lauf, Digest, lokale Prüfung, Windows</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Start über den Repository-Proxy; Person im <code>bapi_token</code>; Dateikonvertierung und Volltexte</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Delegation in Paket, Steckbrief und Matrix; „nur Betriebskosten“; Wartung bei Änderungen an der b-api</td>
+</tr>
+<tr>
+<td>7, 8</td>
+<td>Nachrüstpunkte; beantwortete und neue offene Punkte</td>
+</tr>
+</tbody>
+</table>
+<p>Entfallen: „Die b-api reicht den Schlüssel als <code>Authorization: Bearer &lt;key&gt;</code> an den Dienst weiter“; der
+Rückfall-Schlüssel <code>B_API_KEY</code> für Aufrufe ohne Header; <code>forwardApiKey</code>; Start mit <code>X-API-KEY</code> plus <code>X-Edu-User-Id</code>
+bei Repository-Zugriff; <code>/ready</code> als Kubernetes-Readiness-Probe; „Schreiben ins Repository ist noch nicht nutzbar“.</p>
+<p>Quellen: Rückmeldung des b-api-Entwicklers zu Personen-Nachweis und Delegation (10. und 17.11.2026); Confluence-Seite
+„(Update) B-API Personen Nachweis bei Delegation“; Messungen aus dem Betrieb von wlo-mcp (15./16.11.2026); OpenAPI der
+Staging-b-api; Doku-Seiten der b-api-Oberfläche (18.11.2026); Kestra-Seite und Anlage zu Volltexten (10.11.2026).</p>
+</body></html>

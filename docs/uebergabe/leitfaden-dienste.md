@@ -2,6 +2,8 @@
 
 [Übergabe](README.md) · Stand 27.11.2026, nach der Confluence-Fassung vom 17.–19.11.2026 · für Entwicklerinnen und
 Entwickler von Diensten, auch für Dritte. **Ungeprüft und in Arbeit.**
+Helle HTML-Fassung zum Lesen außerhalb von GitHub: [leitfaden-html/](leitfaden-html/leitfaden-dienste.html), erzeugt mit
+`docs/uebergabe/leitfaden_html.py`.
 
 ![Die b-api: Proxy für Dienste und für LLM](bilder/leitfaden_bapi.png)
 

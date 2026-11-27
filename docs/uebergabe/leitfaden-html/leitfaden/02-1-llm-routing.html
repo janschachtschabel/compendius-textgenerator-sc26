@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>2.1 LLM und Routing</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>2.1 LLM und Routing</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="01-api.html">1. API und Eingaben</a> · weiter: <a href="02-2-dienst-hinter-b-api.html">2.2 Dienst hinter der b-api</a></p>
+<p><img src="../../bilder/leitfaden_routing.png" alt="LLM über die b-api: Name, Route, Stufen" /></p>
+<p>Dienste rufen LLMs nur über die b-api auf und schicken einen Routennamen statt eines Modellnamens. Welches Modell
+antwortet, legt die Route fest, nicht der Dienst; ein Modellwechsel braucht so kein neues Image.</p>
+<h2>So funktioniert es</h2>
+<ul>
+<li>Der Dienst ruft <code>POST {B_API_BASE_URL}/api/v1/llm/router/chat/completions</code> (OpenAI-kompatibel) und schickt den
+Routennamen im Feld <code>model</code>, mit dem Delegations-Token aus Kapitel 2.2.</li>
+<li>Die b-api löst den Namen in dieser Reihenfolge auf: eigene Route des Kontos → globale Route → Muster
+<code>provider/modell</code> (etwa <code>openai/gpt-6-luna</code>, ohne Reserve, mit dem Cache des Anbieters) → sonst 400 „No route
+configured“. Ein bloßer Modellname ohne gleichnamige Route endet mit 400.</li>
+<li>Eine Route wählt nach Priorität (0 zuerst; in der Oberfläche „Stufe“): Eine höhere Stufe kommt nur zum Zug, wenn
+alle Deployments der niedrigeren ausgefallen, pausiert oder deaktiviert sind. Innerhalb einer Stufe wählt sie je
+Anfrage zufällig nach Gewicht (ganze Zahl ab 1; 3 und 1 heißt im Schnitt 75 und 25 Prozent), ohne feste Reihenfolge
+und ohne Blick auf Auslastung oder Kosten.</li>
+<li>Globale Routen pflegen Administratoren der b-api (Seite „LLM-Routing“); sie gelten für alle Konten. Eigene Routen
+gelten nur für die Schlüssel eines Kontos und gehen dort vor. Ist die eigene Route deaktiviert, gilt wieder die
+globale.</li>
+<li>Ausgewichen wird nur, solange die Antwort noch nicht begonnen hat (5xx, Timeout, 429), und höchstens so oft wie „Max.
+Versuche“. Ein Deployment mit wiederholten Fehlern oder Rate-Limit wird eine Zeit lang übersprungen; ein
+abgebrochener Stream wird nicht wiederholt. Fehler der Anfrage (etwa 400) und überschrittene Kontingente kommen
+direkt zurück. Sind alle Deployments erschöpft: 503 mit <code>Retry-After</code>.</li>
+<li>Der Router bedient nur zustandslose Aufrufe: <code>chat/completions</code>, <code>completions</code>, <code>embeddings</code>, <code>responses</code>,
+<code>images/*</code>, <code>audio/*</code> und <code>moderations</code>. Assistants, Threads oder Dateien lehnt er mit 404 ab; dafür den Anbieter
+direkt unter <code>/api/v1/llm/&lt;provider&gt;/</code> aufrufen.</li>
+<li>Welches Modell geantwortet hat, steht nur im Feld <code>model</code> der Antwort, ohne Anbieter und Kennung.</li>
+</ul>
+<h2>Muss</h2>
+<ul>
+<li>&#9744; <strong>LLM nur über die b-api.</strong> Keine Anbieter-Schlüssel im Dienst.</li>
+<li>&#9744; <strong>Alles per Env, mit Vorgaben:</strong> <code>B_API_BASE_URL</code>, <code>B_API_PROVIDER</code> (<code>router</code>), <code>B_API_ROUTE</code>, Timeout,
+Parallelität. Kein Modellname im Code.</li>
+<li>&#9744; <strong>Eine Parameterfamilie je Route</strong> – oder ein geprobter gemeinsamer Anfrage-Körper (unten). Die b-api reicht den
+Körper unverändert weiter; passt er nicht, antwortet das Modell mit 400.</li>
+<li>&#9744; <strong>Erst die Route, dann die Anwendung.</strong> Wer nur die Adresse auf <code>/router/</code> umstellt und weiter einen Modellnamen
+schickt, bekommt sofort 400.</li>
+<li>&#9744; <strong><code>LLM_ROUTE_MANAGE</code></strong> nie im Schlüssel einer Anwendung, nur in Verwaltungsschlüsseln.</li>
+</ul>
+<h2>Soll</h2>
+<ul>
+<li><strong>Rückfall statt Abbruch:</strong> Lehnt die b-api ab (401, 402, 403, 429), ohne LLM weiterarbeiten und den Grund nennen.</li>
+<li><strong>Modelle nur innerhalb ihrer Familie tauschen</strong> und beim Speichern „Cache leeren“ setzen (<code>clearCache: true</code>).</li>
+<li><strong><code>maxAttempts</code> nicht auf 1</strong>, wenn die Route ausweichen soll; die Standardrouten nutzen 3.</li>
+<li><strong>Sprechende Kennungen je Deployment</strong> (etwa <code>ac-qwen36-35b</code>, <code>oa-gpt6-luna</code>); sie stehen in Logs und
+Fehlermeldungen.</li>
+<li>Für Text, den Personen eintippen, die <code>…/limited</code>-Varianten der edu-sharing-KI-Funktionen nutzen: Sie nehmen nur
+Werte aus einem Wertebereich an, freier Text erreicht den Prompt dort nicht.</li>
+</ul>
+<h2>Parameterfamilien</h2>
+<table>
+<thead>
+<tr>
+<th>Familie</th>
+<th>Längengrenze</th>
+<th><code>temperature</code></th>
+<th>Beispiele</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPT-5 und GPT-6 (OpenAI)</td>
+<td><code>max_completion_tokens</code></td>
+<td>laut Routing-Test bei GPT-5 nur der Standardwert 1</td>
+<td>gpt-6-luna, gpt-5.6-luna, gpt-5.4-nano</td>
+</tr>
+<tr>
+<td>ältere OpenAI-Modelle, AcademicCloud</td>
+<td><code>max_tokens</code></td>
+<td>frei wählbar</td>
+<td>gpt-4o, Qwen, Gemma 4, DeepSeek V4</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Ein Körper für beide Familien:</strong> <code>max_completion_tokens</code> plus <code>reasoning_effort: &quot;none&quot;</code> verstehen gpt-6-luna und
+die Qwen-, Gemma- und DeepSeek-Modelle der GWDG; die GWDG-Modelle halten <code>max_completion_tokens</code> genau ein, und Qwen
+denkt dann nicht. Eine gemischte Route ist damit möglich, wenn jede Anwendung genau diesen Körper schickt – vorher
+proben.</li>
+<li><code>reasoning_effort: &quot;low&quot;</code> wirkt gegensätzlich: Qwen denkt trotzdem (langsam), Gemma und DeepSeek beginnen erst damit
+zu denken. <code>chat_template_kwargs</code> schaltet das Denken bei Qwen ab, wird von OpenAI aber abgelehnt. GLM 5.3 Flash
+verträgt keinen der Schalter; sein Denktext landet in der Antwort.</li>
+<li>Tool-Calling klappt bei allen erreichbaren Modellen; gpt-6-luna verlangt dafür über <code>chat/completions</code>
+<code>reasoning_effort: &quot;none&quot;</code>.</li>
+<li>Denkende Modelle brauchen Budget: Qwen 3.5 397B verbrauchte für eine Ein-Satz-Antwort 800 Tokens Denken und lieferte
+nichts.</li>
+</ul>
+<h2>Standardrouten</h2>
+<p>Nach der Auswertung vom 09.10.2026. Regeln: Modelle einer Stufe ähnlich in Qualität und Tempo, AcademicCloud und
+OpenAI nur mit gemeinsamem Körper gemischt, Spezialmodelle (Coder) außen vor, GWDG nur dort, wo wenige Aufrufe
+anfallen.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Stufe 0 (Gewicht)</th>
+<th>Reserve</th>
+<th>Anfrage-Körper</th>
+<th>Gemessen</th>
+<th>Wofür</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schnell-guenstig</code></td>
+<td>qwen3.6-35b-a3b (2), qwen3-30b-a3b-instruct-2507 (1)</td>
+<td>qwen3.8-27b</td>
+<td><code>max_completion_tokens: 600</code>, <code>temperature: 0.2</code>, <code>reasoning_effort: &quot;none&quot;</code></td>
+<td>100 % richtig; P50/P90 0,4/0,7 s; 0,014 € je 1.000 Anfragen</td>
+<td>viele einfache Fragen, Daten bleiben in Göttingen; produktiv nur mit höherer GWDG-Quote</td>
+</tr>
+<tr>
+<td><code>schnell-guenstig-openai</code></td>
+<td>gpt-6-luna (1)</td>
+<td>gpt-5.6-luna, gpt-5.4-nano</td>
+<td>wie <code>schnell-guenstig</code></td>
+<td>100 % richtig; P50/P90 1,4/2,0 s; 0,016 € je 1.000 Anfragen</td>
+<td>dasselbe auf OpenAI, ohne Drosselung</td>
+</tr>
+<tr>
+<td><code>agentisch</code></td>
+<td>qwen3.5-397b-a17b (2), qwen3.6-35b-a3b (1)</td>
+<td>qwen3.8-27b</td>
+<td><code>max_tokens: 16000</code>, <code>temperature: 0.6</code>, <code>stream: false</code>, <code>tools</code></td>
+<td>100 % bestanden; P50/P90 12/54 s je Aufgabe; 0,0088 € je Aufgabe</td>
+<td>Tool-Calling, mehrstufige Abläufe; ohne Streaming</td>
+</tr>
+<tr>
+<td><code>kompendium</code></td>
+<td>gpt-6-luna</td>
+<td>gpt-5.6-luna</td>
+<td>GPT-Parameter (<code>reasoning_effort</code> meist low, <code>verbosity</code>)</td>
+<td>rund 20 LLM-Aufrufe je Kompendium</td>
+<td>kompendiale Texte; Vorschlag in <code>deploy/b-api/route-kompendium.json</code></td>
+</tr>
+</tbody>
+</table>
+<p>Bei kurzen Testaufgaben kosten beide günstigen Routen fast gleich viel. Bei 1.500 Eingabe-Tokens je Anfrage kostet
+gpt-6-luna 0,25 € statt 0,17 € je 1.000 Anfragen (46 % mehr); über Azure in der EU-Datenzone weitere 20 %. Vor dem
+Anlegen einer Route den aktuellen Stand der Modelle und Limits bei der GWDG prüfen.</p>
+<h2>GWDG-Kontingent</h2>
+<ul>
+<li>Alle Anwendungen hinter der b-api teilen sich bei der GWDG einen Schlüssel mit rund 10 Anfragen je Minute und 200 je
+Stunde. Ist er aufgebraucht, steht jede AcademicCloud-Route still; am Messtag erst 29 Minuten, dann über eine
+Stunde.</li>
+<li>Ausweichen innerhalb der GWDG hilft nicht; die Grenze setzt der Schlüssel, nicht das Modell. Ein Kompendium mit rund
+20 Aufrufen passt nicht einmal einmal je Minute hinein.</li>
+<li><code>status</code> und <code>demand</code> der GWDG-Modellliste taugen nicht als Gesundheitsprüfung: Ein Modell stand auf <code>ready</code> und
+<code>demand</code> 0, beantwortete aber über eine Stunde jede Anfrage mit 500.</li>
+<li>Die Generierung selbst ist schnell (Qwen 3.6 rund 300 Tokens je Sekunde); lange Antwortzeiten kommen aus der
+Warteschlange vor dem ersten Token. Die GWDG rechnet Leerlauf in die Preise ein; selten genutzte, auch kleine Modelle
+können teurer sein als große.</li>
+</ul>
+<h2>Cache</h2>
+<ul>
+<li>Wortgleiche Anfragen kommen aus dem Cache der b-api: gleiche <code>id</code>, gleiche Tokens, ohne Kennzeichen.
+<code>cache-control: no-cache</code> steht auch auf Treffern und bedeutet nichts. Anfragen mit <code>tools</code>, <code>temperature</code> oder
+<code>top_p</code> werden nicht gecacht.</li>
+<li>Jede Route hat einen eigenen Cache; das Muster <code>provider/modell</code> teilt den des Anbieters. Nach dem Umstieg auf eine
+Route beginnt der Cache leer.</li>
+<li>Änderungen an einer Route leeren den Cache nicht. Beim Speichern <code>clearCache: true</code> setzen, sonst kommen weiter
+Antworten des alten Modells.</li>
+<li>Wer bewusst neu fragt (Varianten, Messungen), hängt <code>?ignore-caching=true</code> an oder macht den Körper je Aufruf
+eindeutig. <code>?clear-cache=true</code> löscht den gespeicherten Eintrag. Gespeicherte Antworten verfallen nicht von selbst;
+beim Löschen einer Route wird ihr Cache immer geleert.</li>
+<li>Prompt-Caching des Anbieters: Gleichbleibende Teile (Kataloge, Anweisungen) vorn in die System-Nachricht. OpenAI
+rechnet gecachte Eingabe günstiger ab; bei Anbietern mit Aufschlag für das Schreiben in den Cache (Anthropic +25 %)
+neu rechnen.</li>
+</ul>
+<h2>Streaming</h2>
+<p>Die b-api bricht jeden Stream rund 30 s nach dem ersten Token ab, ohne <code>finish_reason</code>, ohne <code>[DONE]</code> und ohne
+Fehlermeldung. Lange Antworten ohne Streaming abrufen.</p>
+<h2>Fehlermeldungen</h2>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meldung</th>
+<th>Tun</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td><code>No route configured for model 'x'</code></td>
+<td>Namen prüfen (<code>GET …/router/models</code>) oder <code>provider/modell</code> schicken</td>
+</tr>
+<tr>
+<td>400</td>
+<td><code>Unsupported parameter: 'max_tokens' …</code></td>
+<td>Parameter zur Modellfamilie passend schicken</td>
+</tr>
+<tr>
+<td>400</td>
+<td><code>EDU_USER_REQUIRED</code></td>
+<td>edu-sharing-LLM-Endpunkt ohne verifizierte Person; der Ursprungsaufruf lief nicht über <code>/bapi/**</code> (Kapitel 2.2)</td>
+</tr>
+<tr>
+<td>401</td>
+<td>leer</td>
+<td>Token fehlt, ist ungültig oder abgelaufen, Aufruf beendet, Pfad außerhalb der Scopes (Ursache im Log der b-api) oder <code>bearer</code> klein geschrieben</td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>LEGACY_HEADERS</code></td>
+<td><code>X-Edu-User-Id</code> oder <code>X-Edu-App-*</code> bei einem Aufruf mit API-Schlüssel mitgeschickt; entfernen (ein Delegations-Token ignoriert sie)</td>
+</tr>
+<tr>
+<td>404</td>
+<td>Endpunkt über den Router (Assistants, Threads, Dateien)</td>
+<td>Anbieter direkt unter <code>/api/v1/llm/&lt;provider&gt;/</code> aufrufen</td>
+</tr>
+<tr>
+<td>502</td>
+<td>mit <code>X-Upstream-Status</code> 429 oder 500</td>
+<td>Fehler beim Anbieter; Route mit Reserve nutzen</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>Model pricing unavailable …</code></td>
+<td>Modellnamen prüfen, oft ein Tippfehler hinter <code>openai/…</code>; nicht wiederholen</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>No deployment could serve model 'x'</code></td>
+<td>alle Deployments der Route erschöpft; Deployments prüfen, erst nach <code>Retry-After</code> wiederholen</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>… NOT_ELIGIBLE (HTTP 403)</code></td>
+<td>Modell kann diesen Endpunkt nicht (etwa Chat-Modell an <code>embeddings</code>); nicht wiederholen</td>
+</tr>
+<tr>
+<td>503</td>
+<td>GWDG-Kontingent erschöpft</td>
+<td>warten; Ausweichen auf andere GWDG-Modelle hilft nicht</td>
+</tr>
+</tbody>
+</table>
+<p>Regelverstöße kommen als <code>{&quot;error&quot;: …}</code>, Feldprüfungen als <code>{&quot;&lt;feld&gt;&quot;: …}</code>. Wer Antworten maschinell liest, erwartet
+beide Formen.</p>
+<h2>Praxis aus „Kompendiale Texte“</h2>
+<ul>
+<li><strong>Route oder Modell (D118, 2.27.0):</strong> Steht <code>B_API_ROUTE</code> drin, geht jeder LLM-Aufruf an
+<code>/api/v1/llm/router/…</code> mit der Route im Feld <code>model</code>, gleich welcher <code>B_API_PROVIDER</code>; <code>B_API_MODEL</code> nennt dann die
+Parameterfamilie. Ohne Route geht <code>B_API_MODEL</code> wie bisher an <code>/api/v1/llm/&lt;B_API_PROVIDER&gt;/…</code>. Parallelität, Frist
+und Modellprüfung richten sich nach dem gerufenen Endpunkt. So läuft der Dienst heute mit dem Modell und wechselt
+ohne neues Image auf die Route, sobald sie angelegt ist.</li>
+<li><strong>Route vor dem Anlegen (D123, 2.28.0):</strong> Kennt die b-api die Route nicht (400 „No route configured“ oder
+kein Routing), schickt der Dienst denselben Aufruf an <code>B_API_MODEL</code> beim Anbieter und bleibt zehn Minuten
+dabei, dann versucht er die Route wieder; das Log sagt es einmal, <code>/health</code> zeigt <code>route_missing</code>. So steht
+<code>B_API_ROUTE=kompendium</code> schon in <code>.env.example</code>, bevor ein Administrator die Route anlegt.</li>
+<li>Die vorgeschlagene Route <code>kompendium</code> (<code>deploy/b-api/route-kompendium.json</code>) enthält nur noch gpt-6-luna und
+gpt-5.6-luna; die Qwen-Stufen sind gestrichen, weil der Dienst GPT-Parameter schickt (<code>reasoning_effort</code> low,
+<code>verbosity</code>). Ein Test hält die Datei bei einer Familie.</li>
+<li>Jeder Aufruf trägt eine eigene Kennung (<code>safety_identifier</code>), der Cache der b-api greift deshalb nicht
+(<code>B_API_RESPONSE_CACHE=false</code>).</li>
+</ul>
+<p>Muster: <code>app/llm/client.py</code> (Parameterfamilie, Kennung je Aufruf, Rückfall), <code>app/llm/routing.py</code>, <code>B_API_*</code> in
+<a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/konfiguration.md">konfiguration.md</a>.</p>
+</body></html>

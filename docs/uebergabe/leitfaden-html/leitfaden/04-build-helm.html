@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>4. Build und Helm</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>4. Build und Helm</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="03-betrieb.html">3. Betrieb</a> · weiter: <a href="05-kestra.html">5. Dienste kombinieren</a></p>
+<p><img src="../../bilder/leitfaden_build.png" alt="Vom Tag zur Plattform: Image und Helm-Chart in derselben Version" /></p>
+<p>Jede getaggte Version eines Dienstes ergibt ein schlankes Image und ein Helm-Chart in derselben Version, gebaut und
+geprüft von der CI. So passt bei Updates die Konfiguration immer zum Image.</p>
+<h2>Repository und CI</h2>
+<ul>
+<li>&#9744; <strong>Muss:</strong> Code in einem Repository, auf das T6 Zugriff hat; die CI baut die Images automatisch.</li>
+<li>&#9744; <strong>Muss:</strong> Produktion nur mit getaggten Versionen (SemVer, <code>vX.Y.Z</code>), damit Rollbacks möglich sind; <code>latest</code> nur
+für Test und Staging.</li>
+<li><strong>Soll:</strong> Die CI prüft Lint, Typen, Tests und Abhängigkeiten auf bekannte Lücken. Abhängigkeiten aktuell halten
+(Dependabot oder Renovate), Basis-Image mit Digest pinnen; weitere Pipelines (etwa GitLab neben GitHub) auf denselben
+Digest ziehen.</li>
+<li><strong>Soll – Release-Lauf:</strong> Der Tag muss gleich der Version in der Projektdatei sein, der Commit muss auf <code>main</code> liegen,
+und jede Version wird nur einmal veröffentlicht. Die Prüfung läuft in einem Job ohne Schreibrecht; erst der
+Veröffentlichungs-Job bekommt <code>packages: write</code>.</li>
+<li><strong>Soll – lokale Prüfung:</strong> lokal dieselbe Typprüfung wie in der CI fahren, einschließlich der Tests.</li>
+</ul>
+<h2>Kleine Images</h2>
+<ul>
+<li>&#9744; <strong>Muss:</strong> keine Daten und Modelle im Image (Kapitel 3). Wer Modelle im Image lässt, begründet es und nennt die
+Größe.</li>
+<li>&#9744; <strong>Muss:</strong> nicht als root laufen.</li>
+<li><strong>Soll:</strong> schlankes Basis-Image (<code>python:3.x-slim</code>), Multi-Stage-Build, <code>.dockerignore</code> für Tests, Notebooks und
+lokale Daten, nur Laufzeit-Abhängigkeiten; Dateisystem nur lesend, beschreibbar nur <code>/tmp</code> (emptyDir).</li>
+<li>Prüfen: <code>docker image ls</code> (entpackt) und die Summe der Schichten in der Registry (Download).</li>
+</ul>
+<h2>Helm-Chart je Version</h2>
+<p>T4 liefert das Chart im Repository des Dienstes; T6 prüft es und testet es auf Staging, bevor es als übernommen gilt.
+Die Aufteilung ist mit T6 noch abzustimmen (Kapitel 8).</p>
+<ul>
+<li>&#9744; <strong>Muss:</strong> Chart unter <code>deploy/helm/&lt;dienst-id&gt;</code>, <code>version</code> = <code>appVersion</code> = Version des Dienstes; ein Test hält
+beide gleich.</li>
+<li>&#9744; <strong>Muss:</strong> jede Einstellung als Env-Variable mit Vorgabe; <code>values.yaml</code> bildet sie ab und kommentiert jeden Wert
+(<code>## @param …</code>): Image (Tag, <code>imagePullSecrets</code>), Ressourcen, Proben, Ingress mit Beispiel-Host, Secrets (nur
+Namen, nie Werte), Env, Volumes, NetworkPolicy, ServiceMonitor, PrometheusRule, CronJobs, Autoscaling.</li>
+<li>&#9744; <strong>Muss:</strong> Secrets (API-Schlüssel, Datenbank-Passwörter) getrennt von der übrigen Konfiguration gekennzeichnet.</li>
+<li>&#9744; <strong>Muss:</strong> optionale Teile abschaltbar: Datenbank, Redis, Worker, Updater, Tracing.</li>
+<li>&#9744; <strong>Muss:</strong> NetworkPolicy mitliefern: wer den Dienst erreichen darf und was er selbst erreichen muss. Ohne Vorgabe
+aus, bis T6 die Namespaces von Ingress und Monitoring nennt (Kapitel 3).</li>
+<li>&#9744; <strong>Muss:</strong> Docker Compose als Referenz für einen Host, mit demselben Image, weiter gepflegt. Was Compose nicht
+enthält (Ressourcen, Skalierung, Secrets), steht im Chart und im Steckbrief.</li>
+<li><strong>Soll:</strong> Die CI prüft das Chart (<code>helm lint --strict</code>, <code>helm template</code>, kubeconform) und veröffentlicht zu jedem
+Tag Image und Chart in derselben Version (OCI-Registry).</li>
+<li><strong>Soll:</strong> Pod Security „restricted“: <code>runAsNonRoot</code>, <code>readOnlyRootFilesystem</code>, <code>drop: [ALL]</code>, <code>seccompProfile: RuntimeDefault</code>.</li>
+<li>Windows: In Git Bash verbiegt die Pfadumwandlung Werte wie <code>--set path=/edu-sharing/…</code> bei <code>helm template</code>; davor
+<code>MSYS_NO_PATHCONV=1</code> setzen.</li>
+</ul>
+<h2>Registry und Pull-Secrets</h2>
+<ul>
+<li>Nach dem ersten Push prüfen, ob Image und Chart ohne Login abrufbar sind (neue Pakete sind oft privat); sonst
+<code>imagePullSecrets</code> im Chart vorsehen.</li>
+<li>Für die Produktion spiegelt die Plattform die Images in ihre Registry (Harbor); der Pfad ist im Chart einstellbar.</li>
+</ul>
+<h2>Praxis aus „Kompendiale Texte“</h2>
+<ul>
+<li>Ein Tag <code>vX.Y.Z</code> baut <code>:X.Y.Z</code>, <code>:X.Y</code> und das Chart <code>X.Y.Z</code>; die CI prüft danach, dass beide ohne Login abrufbar
+sind, und bricht ab, wenn Tag und <code>Chart.yaml</code> nicht passen.</li>
+<li>Wichtige Values: <code>image.tag</code>, <code>api.resources</code>, <code>api.env</code> (b-api: <code>B_API_KEY_SOURCE=delegation</code>, <code>B_API_ROUTE</code>),
+<code>api.secrets.existingSecret</code>, <code>persistence.*.storageClass</code>, <code>networkPolicy.enabled</code>/<code>publicFrom</code>/<code>internalFrom</code>,
+<code>ingress.hosts</code>, <code>updaters.mode</code>, <code>tracing.otlpEndpoint</code>.</li>
+<li>Image 577 MB komprimiert, davon 304 MB Modelle; ohne Modelle rund 275 MB. Die Modelle im Image weichen von der Regel
+ab; die Begründung steht im Steckbrief.</li>
+</ul>
+<p>Muster: <code>deploy/helm/compendious-text-generator</code>, Job <code>chart</code> in <code>.github/workflows/ci.yml</code>.</p>
+</body></html>

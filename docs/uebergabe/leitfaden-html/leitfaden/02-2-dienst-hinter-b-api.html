@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>2.2 Dienst hinter der b-api</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>2.2 Dienst hinter der b-api</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="02-1-llm-routing.html">2.1 LLM und Routing</a> · weiter: <a href="02-3-logging-tracing.html">2.3 Logging und Tracing</a></p>
+<p><img src="../../bilder/leitfaden_proxy.png" alt="Dienst hinter der b-api: ein Delegations-Token vom Repository über den Dienst bis zum LLM" /></p>
+<p>Die b-api prüft den Schlüssel des Aufrufers und bucht Nutzung und Kosten darauf. Der Schlüssel verlässt die b-api nicht
+mehr: Statt seiner bekommt der Dienst ein <strong>Delegations-Token <code>bdt_…</code></strong>, standardmäßig als <code>Authorization: Bearer</code>. Das
+Token trägt die eingefrorene, verifizierte Person des ursprünglichen Requests. Der Dienst braucht keine eigene
+Auth-Schicht und keinen eigenen LLM-Schlüssel: Er gibt das Token für seine Rückrufe unverändert an die b-api zurück, so
+läuft jeder Aufruf im Kontext der tatsächlichen Person.</p>
+<p>Das gilt für alle Dienstaufrufe über die b-api. Voraussetzung beim Aufrufer: Der Request an die b-api läuft über den
+Repository-Proxy <code>/bapi/**</code> und trägt damit die User-Assertion; sonst enthält das Token keine Person.</p>
+<table>
+<thead>
+<tr>
+<th>Wer</th>
+<th>Was</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entwickler des Dienstes</td>
+<td>Token aus <code>Authorization</code> nehmen und bei jedem Aufruf an die b-api genau so mitschicken; keine Schlüssel- oder Personen-Header; Token nicht speichern, nicht loggen</td>
+</tr>
+<tr>
+<td>b-api-Admin</td>
+<td>im Proxy-Eintrag <code>forwardDelegation</code> einschalten und <code>delegationScopes</code> setzen; <code>forwardApiKey</code> entfällt</td>
+</tr>
+<tr>
+<td>Frontend oder Repository</td>
+<td>die b-api über den Repository-Proxy <code>/bapi/**</code> aufrufen; nur dann ist die angemeldete Person dabei</td>
+</tr>
+<tr>
+<td>Autor eines Kestra-Flows</td>
+<td>Flow über <code>/bapi/**</code> starten lassen und darin nur <code>bapi_token</code> nutzen (Kapitel 5)</td>
+</tr>
+</tbody>
+</table>
+<p>Beispiel: edu-sharing ruft über den Repository-Proxy einen Dienst auf. Der Dienst ruft mit demselben Token die
+Text-Extraktion über die b-api auf und beantwortet danach den ersten Aufruf. Das Token gilt, bis der Dienst den ersten
+Aufruf beantwortet hat. Schreiben, Hochladen und Jobs starten geht damit nicht.</p>
+<p>edu-sharing wählt den Schlüssel: einen für eingeloggte Nutzer, einen für Gäste. Kosten werden je Schlüssel begrenzt
+(<code>dailyCostLimit</code>, <code>weeklyCostLimit</code>): Tages- und Wochenlimit in USD, je API-Schlüssel und je Konto, berechnet nach den
+Modellpreisen der b-api, die ein Admin je Modell per Override ersetzen kann. Offen: Was Gast-Aufrufe ohne Person per
+Delegation noch dürfen und ob die Kosten delegierter Aufrufe auf dem Schlüssel des Aufrufers landen (Kapitel 8).</p>
+<h2>Personen-Nachweis über die User-Assertion</h2>
+<ul>
+<li>Die b-api nimmt eine Person nur an, wenn das Repository für sie bürgt: über den b-api-Proxy des Repositorys
+(<code>BApiProxyService</code>, REST <code>/bapi/**</code>). Er arbeitet im Kontext der angemeldeten Person, entfernt alle <code>x-edu-*</code>- und
+<code>x-api-key</code>-Header des Clients, setzt seinen eigenen Schlüssel und signiert eine User-Assertion mit dem
+Home-Application-Key des Repositorys.</li>
+<li>Adresse auf Staging: <code>https://repository.staging.openeduhub.net/edu-sharing/rest/bapi</code> plus b-api-Pfad. Angemeldet
+wird mit einer edu-sharing-Sitzung; der Aufruf trägt nur das Sitzungs-Cookie. Beispiel: erst <code>GET …/edu-sharing/rest/authentication/v1/validateSession</code> mit Basic Auth, dann <code>POST …/edu-sharing/rest/bapi/api/v1/proxy/text-extraction/from-url</code> mit dem Cookie. Multipart-Uploads über diesen Proxy
+liefern 415.</li>
+<li>Ein Dienst oder Chatbot kann die Person nicht selbst setzen. <code>X-Edu-User-Id</code> und <code>X-Edu-App-*</code> werden abgelehnt
+(403 <code>LEGACY_HEADERS</code>), auch neben einer Assertion, sofern der Aufruf einen normalen API-Schlüssel trägt. Mit einem
+Delegations-Token werden sie ignoriert.</li>
+<li>Die Assertion gilt für genau einen Request, 30 s lang, gebunden an Methode, Pfad plus Query und den Hash des
+API-Schlüssels; sie lässt sich weder fälschen noch wiederverwenden.</li>
+<li>Es gibt keinen Rückfall auf ein Dienstkonto (<code>registration.user</code>) mehr; der Body-Parameter <code>user</code> ist entfallen. Alle
+Repository-Aufrufe brauchen eine verifizierte Person, sonst 400 <code>EDU_USER_REQUIRED</code>. Es gelten immer die Rechte der
+Person.</li>
+<li>Format: <code>X-Edu-User-Assertion: &lt;kompaktes JWS&gt;</code>, Header <code>alg</code> RS256 oder RS512, <code>typ</code> = <code>bapi-user+jwt</code>, <code>kid</code> =
+Thumbprint des Repository-Keys. Claims: <code>iss</code> (App-ID des Repositorys), <code>aud</code> (<code>bildungs-api</code>), <code>sub</code>
+(Benutzername, normalisiert), <code>iat</code>, <code>exp</code> (= <code>iat</code> + 30 s), <code>jti</code>, <code>htm</code>, <code>hpq</code>, <code>ath</code>.</li>
+</ul>
+<h2>Muss</h2>
+<ul>
+<li>&#9744; <strong>Das Token aus <code>Authorization</code> lesen.</strong> Ist ein <code>delegationHeader</code> konfiguriert, steht das rohe Token dort.
+<code>X-API-KEY</code> kommt über den Proxy nicht an.</li>
+<li>&#9744; <strong>Unverändert weitergeben</strong>, als <code>Authorization: Bearer bdt_…</code>: nicht parsen, nichts davorsetzen, nichts
+umformatieren. Kleines <code>bearer</code> → 401.</li>
+<li>&#9744; <strong>Genau ein Header an die b-api.</strong> Kein <code>X-API-KEY</code>: Die b-api liest <code>X-API-KEY</code> vor <code>Authorization</code>; steht
+beides im Request, gilt <code>X-API-KEY</code> und das Token wird nicht benutzt. Kein <code>X-Edu-User-Id</code> und keine
+<code>X-Edu-User-Assertion</code>: Mit einem gültigen Token werden sie ignoriert, die Person kommt aus dem Token.</li>
+<li>&#9744; <strong>Nur pro Anfrage:</strong> nicht speichern, nicht loggen, nicht in einem Singleton ablegen, nur an die b-api. Das
+Token gehört zu genau einem Aufruf und gilt nur, solange er läuft, höchstens 6 h; Body gelesen, Fehler oder
+Abbruch beenden es. Hintergrundarbeit nach der Antwort kann damit nicht mehr zurückrufen.</li>
+<li>&#9744; <strong>Nur Pfade im Scope aufrufen:</strong> <code>/api/v1/llm/**</code>, die LLM-Pfade des edu-sharing-Endpunkts und die lesenden
+Repository-Pfade.</li>
+<li>&#9744; <strong>Der bisherige Dienstschlüssel entfällt</strong>, für alle Dienstaufrufe. Ein eigener Schlüssel ist nur für die
+lokale Entwicklung vorgesehen (Testen).</li>
+<li>&#9744; <strong>Keine eigene Prüfung des Tokens</strong>; dafür ist der Dienst nur über die b-api erreichbar (NetworkPolicy,
+Kapitel 3).</li>
+</ul>
+<pre><code class="language-python">import os
+
+from fastapi import HTTPException, Request
+
+DELEGATION_HEADER = os.environ.get(&quot;B_API_DELEGATION_HEADER&quot;)  # nur wenn der Admin einen delegationHeader setzt
+
+
+def b_api_auth(request: Request) -&gt; dict[str, str]:
+    if DELEGATION_HEADER:
+        token = request.headers.get(DELEGATION_HEADER)  # rohes Token
+        if token:
+            return {&quot;Authorization&quot;: f&quot;Bearer {token}&quot;}
+    auth = request.headers.get(&quot;authorization&quot;)  # Standard: Bearer bdt_…, unverändert durchreichen
+    if auth:
+        return {&quot;Authorization&quot;: auth}
+    raise HTTPException(401, &quot;Kein Delegations-Token empfangen; Aufruf nur über die b-api&quot;)
+</code></pre>
+<h2>Soll</h2>
+<ul>
+<li>Kommt kein Token an, fehlt meist <code>forwardDelegation</code> im Proxy-Eintrag, oder der Aufruf lief nicht über
+<code>/api/v1/proxy/&lt;name&gt;</code>.</li>
+<li>Fehler zuordnen: <strong>401</strong> Token ungültig, abgelaufen, Aufruf beendet, Schlüssel oder Konto deaktiviert oder Pfad
+außerhalb der Scopes (nach außen nicht unterschieden, Ursache im Log der b-api, etwa „Delegation token … used outside
+its scopes“); <strong>403</strong> Token gültig, dem Schlüssel fehlt das Recht für den Endpunkt; <strong>400 <code>EDU_USER_REQUIRED</code></strong> der
+Ursprungsaufruf hatte keine verifizierte Assertion – das Problem liegt davor, nicht im Dienst.</li>
+</ul>
+<h2>Einmalig: den Dienst anbinden (Administrator der b-api)</h2>
+<ol>
+<li>Als Proxy-Dienst eintragen: Name gleich der Dienst-ID (<code>/api/v1/proxy/&lt;name&gt;</code>), Anzeigename, <code>baseUrl</code> auf den
+öffentlichen Port, Antwortzeit (<code>responseTimeout</code>, in ms) = längste Antwort plus Reserve. Aus dem Namen entstehen
+auch die Rechte des Dienstes. Ein deaktivierter Dienst behält seine Konfiguration, antwortet aber 404.</li>
+<li><code>forwardDelegation: true</code> setzen und <code>delegationScopes</code> festlegen (Pflicht): <code>llm</code>, <code>edu-sharing-llm</code>,
+<code>edu-sharing-repo</code>; nie Schreib-Scopes. Optional <code>delegationHeader</code> und <code>delegationLifetimeSeconds</code> (mindestens
+60 s, Standard = Antwort-Timeout des Dienstes). <code>forwardApiKey</code> entfällt.</li>
+<li>Benötigte Rechte am Schlüssel festlegen (etwa das Recht des Dienstes, LLM-Rechte).</li>
+<li>Header und Inhaltstypen freigeben (<code>allowedRequestHeaders</code>, <code>allowedResponseHeaders</code>,
+<code>allowedResponseContentTypes</code>), den Pfad zur OpenAPI angeben (<code>openApiPath</code>) und interne Pfade unter „Pfade
+verwalten“ (<code>pathToIgnore</code>) ausblenden. Ein Endpunkt-Mapping (<code>pathMappings</code>) ordnet kurze öffentliche Pfade den
+Pfaden des Dienstes zu; sobald es eines gibt, werden nur noch gemappte Pfade bedient, die Rechte gelten für den
+Kurzpfad, die OpenAPI muss die Kurzpfade beschreiben. Mit <code>forwardDelegation</code> werden Antworten des Dienstes nicht
+gecacht.</li>
+<li>Sicherstellen, dass der Dienst nur über die b-api erreichbar ist.</li>
+</ol>
+<h2>Testen</h2>
+<p>Ein Delegations-Token gibt es nur, wenn die b-api den Dienst aufruft; ein Dienst auf localhost bekommt keines.</p>
+<table>
+<thead>
+<tr>
+<th>Stufe</th>
+<th>Wo</th>
+<th>Anmeldung für Aufrufe an die b-api</th>
+<th>Prüft</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Logik</td>
+<td>lokal, ohne b-api</td>
+<td>keine; Aufrufe an die b-api gemockt</td>
+<td>Eingaben, Verarbeitung, Antwortformat</td>
+</tr>
+<tr>
+<td>Mit echten Daten</td>
+<td>lokal</td>
+<td>LLM und Proxy-Dienste: eigener Dev-Schlüssel direkt an der b-api; Repository-Pfade: über den Repository-Proxy mit edu-sharing-Sitzung</td>
+<td>echte Modelle und Inhalte, gleiche Pfade und Bodies wie später</td>
+</tr>
+<tr>
+<td>Echter Weg</td>
+<td>Staging, Proxy-Eintrag mit <code>forwardDelegation</code></td>
+<td>durchgereichtes Token; Aufruf als Testnutzer über <code>/bapi/**</code></td>
+<td>Token kommt an, Person im Token, Scopes reichen, Rückweg klappt</td>
+</tr>
+<tr>
+<td>Produktion</td>
+<td>Produktion</td>
+<td>wie Stufe 3</td>
+<td>mit angemeldeter Person und als Gast</td>
+</tr>
+</tbody>
+</table>
+<p>Der Dienst braucht dafür nur eine einstellbare Basis-URL und eine Stelle, die die Anmeldung für ausgehende Aufrufe
+liefert. Der Dev-Modus ist nur lokal per Env aktiv und nie im Image. Schlüssel prüfen: <code>GET $B/api/v1/llm/openai/models</code> mit <code>Authorization: Bearer …</code> → 200. Grenzen der Stufe 2: Über den Proxy gelten die
+Rechte des Repository-Schlüssels, mit Token die des Aufrufers, begrenzt auf die Scopes; ein fehlender Scope und
+Rückrufe nach der Antwort fallen erst in Stufe 3 auf. Offen: ein offizieller Weg zu Test-Tokens (Kapitel 8).</p>
+<h2>Sicherheit</h2>
+<ul>
+<li>Nicht direkt aus dem Internet erreichbar; nur die b-api und das Monitoring am internen Port.</li>
+<li>Schlüssel, Tokens und Assertions nie loggen, auch nicht in Access-Logs, Fehlerseiten oder Debug-Ausgaben.</li>
+<li>Keine Session-Cookies weiterreichen. Ausnahme mit Bedingungen: Ein Widget in einer edu-sharing-Seite kann die Sitzung
+gegen ein eigenes, befristetes und widerrufbares Token tauschen (Pfad auf dem Repository-Host unter <code>/edu-sharing</code>,
+Origin des Repositorys Pflicht, nur JSON, keine CORS-Header, nur <code>JSESSIONID</code> und <code>INGRESSCOOKIE</code>, jeder
+Repository-Aufruf mit <code>DisableGuest: true</code>). Für Crawler bleibt es verboten.</li>
+<li><code>Authorization</code> ist hinter dem Proxy belegt. Ein Dienst mit eigener Personen-Anmeldung (MCP-Clients mit OAuth) braucht
+eine zweite, in <code>allowedRequestHeaders</code> freigegebene Kopfzeile.</li>
+<li>Der Gast-Schlüssel gilt als öffentlich: Limits eng setzen.</li>
+</ul>
+<h2>Fehlersuche</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Ursache</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 ohne Text</td>
+<td>Header fehlt, ist falsch oder <code>bearer</code> klein geschrieben</td>
+</tr>
+<tr>
+<td>401 trotz gültigem Bearer</td>
+<td>zusätzlich ein <code>X-API-KEY</code> im Request: Die b-api liest ihn vor <code>Authorization</code></td>
+</tr>
+<tr>
+<td>401 oder 403 beim Rückruf</td>
+<td>401: Token ungültig, abgelaufen, Aufruf beendet, Schlüssel deaktiviert oder Pfad außerhalb der Scopes; 403: dem Schlüssel fehlt das Recht</td>
+</tr>
+<tr>
+<td>403 <code>LEGACY_HEADERS</code></td>
+<td><code>X-Edu-User-Id</code> oder <code>X-Edu-App-*</code> bei einem Aufruf mit API-Schlüssel; Logzeile der b-api: <code>edu-sharing user header refused: reason=…</code></td>
+</tr>
+<tr>
+<td>400 <code>EDU_USER_REQUIRED</code></td>
+<td>Ursprungsaufruf nicht über <code>/bapi/**</code>, keine verifizierte Person im Token</td>
+</tr>
+<tr>
+<td>Dienst bekommt keinen Header</td>
+<td><code>forwardDelegation</code> nicht gesetzt oder Aufruf nicht über <code>/api/v1/proxy/&lt;name&gt;</code></td>
+</tr>
+<tr>
+<td>eigener Header oder Inhaltstyp kommt nicht an</td>
+<td>nicht in <code>allowedRequestHeaders</code> bzw. <code>allowedResponseHeaders</code> / <code>allowedResponseContentTypes</code> freigegeben</td>
+</tr>
+<tr>
+<td>400 <code>Proxy &lt;name&gt; not found</code></td>
+<td>Dienst nicht eingetragen oder falscher Name</td>
+</tr>
+<tr>
+<td>403 auf <code>/administration/*</code></td>
+<td>Schlüssel ohne Admin-Recht – erwartet</td>
+</tr>
+</tbody>
+</table>
+<h2>Ausnahme: Betrieb ohne b-api</h2>
+<p>Nur mit Begründung. Der Dienst ist dann direkt erreichbar und regelt Authentifizierung und LLM-Zugang selbst:
+LLM-Schlüssel und Endpunkte als Secrets in der Env; eine eigene Auth-Schicht nach dem Schlüsselmodell der b-api; zwei
+Ports (einer mit Auth für den externen Zugang, einer ohne für den Clusterverkehr); für T6 dokumentieren, welche
+Env-Variablen Auth und LLM brauchen und wie Schlüssel getauscht werden.</p>
+<h2>Praxis aus „Kompendiale Texte“</h2>
+<ul>
+<li><strong><code>B_API_KEY_SOURCE=delegation</code> (D117, 2.27.0)</strong>, die Vorgabe im Helm-Chart: Der Dienst nimmt das Token aus
+<code>Authorization</code> (oder aus dem Header in <code>B_API_DELEGATION_HEADER</code>), schickt genau diesen einen Header unverändert an
+die b-api, nie <code>X-API-Key</code> der Anfrage und nie den eigenen <code>B_API_KEY</code>, auch wenn er gesetzt ist. Eine Anfrage ohne
+Token läuft ohne LLM weiter und nennt den Grund („forwardDelegation im Proxy-Eintrag prüfen“). Tokens bis 8 KiB.</li>
+<li><strong><code>B_API_KEY_SOURCE=auto</code> (D122, 2.28.0), die Vorgabe:</strong> erkennt den Weg je Anfrage am Token. Bringt sie
+<code>Bearer bdt_…</code>, gilt nur das Token; sonst <code>B_API_KEY</code>. Derselbe Dienst läuft so hinter der b-api und ohne sie,
+ohne Einstellung; ein anderer <code>Authorization</code>-Wert (etwa der Login eines vorgeschalteten Proxys) bleibt beim
+Dienst. <code>delegation</code> bleibt die strenge Form für den Cluster.</li>
+<li><strong>Abwärtskompatibel:</strong> <code>env</code> (eigener <code>B_API_KEY</code>, Betrieb ohne b-api) und <code>request</code> (der
+frühere Weg der b-api mit weitergereichtem Schlüssel) bleiben unverändert. Auch der alte Weg kam als
+<code>Authorization: Bearer &lt;Schlüssel&gt;</code> an; <code>delegation</code> reicht ihn genauso weiter.</li>
+<li>Lehnt die b-api das Token einer Anfrage ab, läuft diese Anfrage ohne LLM weiter; andere Anfragen behalten es.</li>
+<li>Das Access-Log von uvicorn ist aus; die eigene Zeile je Anfrage nennt keine Header.</li>
+<li>Proxy-Eintrag für den Dienst: <code>forwardDelegation: true</code>, <code>delegationScopes: llm</code> (der Dienst liest das Repository
+heute direkt, Kapitel 1), <code>allowedRequestHeaders</code> <code>X-B3-*</code>, <code>traceparent</code>, <code>tracestate</code>, <code>x-client-trace-id</code>,
+<code>allowedResponseHeaders</code> <code>X-B3-TraceId</code>, Antwortzeit mindestens 330 s.</li>
+</ul>
+<p>Muster: <code>app/api/b_api_key.py</code>, <code>app/llm/credentials.py</code>, <a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/anforderungen.md#2-b-api-integration-und-authentifizierung">anforderungen.md, Abschnitt 2</a>.</p>
+</body></html>

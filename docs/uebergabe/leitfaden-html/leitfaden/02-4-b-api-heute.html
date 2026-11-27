@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>2.4 Was die b-api heute bereitstellt</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>2.4 Was die b-api heute bereitstellt</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="02-3-logging-tracing.html">2.3 Logging und Tracing</a> · weiter: <a href="03-betrieb.html">3. Betrieb</a></p>
+<p>Erst schauen, dann bauen: Was die b-api schon anbietet, nutzt ein neuer Dienst über die b-api, statt es nachzubauen. Die
+Liste unten veraltet; die Quelle nicht.</p>
+<p><strong>Quelle:</strong> <code>GET {B_API_BASE_URL}/v3/api-docs/swagger-config</code> listet alle Gruppen, <code>/v3/api-docs/&lt;gruppe&gt;</code> beschreibt
+jede davon. Beides ist ohne Schlüssel lesbar.</p>
+<p>Momentaufnahme Staging, 16.11.2026 (Pfade gezählt, nicht einzeln ausprobiert):</p>
+<table>
+<thead>
+<tr>
+<th>Gruppe</th>
+<th>Pfade</th>
+<th>Was</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>openai</code>, <code>academiccloud</code></td>
+<td>je 245</td>
+<td>die vollständige OpenAI-Schnittstelle je Anbieter: Chat, Responses, Embeddings, Bilder, Audio, Assistants, Agents</td>
+</tr>
+<tr>
+<td><code>router</code></td>
+<td>15</td>
+<td>dieselben Funktionen über Routennamen, dazu <code>routes</code> (verwalten) und <code>models</code></td>
+</tr>
+<tr>
+<td><code>edu-sharing</code></td>
+<td>18</td>
+<td>10 Repository-Pfade (Suche, Metadaten lesen und schreiben, Inhalt, <code>textContent</code>, Download, Sammlung, Kind-Sammlungen, Referenzen, Referenz hinzufügen, Material anlegen) und 7 KI-Funktionen: <code>chat/completion</code>, <code>responses</code> und <code>images/generations</code>, je auch als <code>…/limited</code>, dazu <code>qas</code> und <code>suggestions</code></td>
+</tr>
+<tr>
+<td><code>jobs</code> (Kestra)</td>
+<td>5</td>
+<td>Jobs auflisten, abfragen, löschen, Ergebnisdateien holen. Am 18.11.2026 angeboten: <code>edusharing.chatbot/node-metadata-write</code>, <code>edu-sharing.demo/node-url-metadata</code> und vier Prüf-Flows <code>edusharing.check.*</code></td>
+</tr>
+<tr>
+<td>Proxy-Dienste</td>
+<td>–</td>
+<td><code>text-extraction</code> (2), <code>kidra</code> (9), <code>topic-tree</code> (2), <code>compendious-text-generator</code> (9), <code>metadata-agent-canvas</code> (16), <code>badboerdichat</code> (77), <code>photon_geocoding</code> (2)</td>
+</tr>
+<tr>
+<td><code>administration</code>, <code>loggers</code></td>
+<td>– / 2</td>
+<td>Verwaltung, Beschreibung nicht öffentlich lesbar; <code>/actuator/loggers</code></td>
+</tr>
+</tbody>
+</table>
+<p>Am 18.11.2026 ist zusätzlich der Dienst <code>text2speech</code> eingetragen, aber deaktiviert.</p>
+<p>Vorhanden sind damit schon Textextraktion, Fach- und Schlagwort-Erkennung (kidra), Themenbaum, Kompendium,
+Metadaten-Agent und Geocoding. Die schreibenden Repository-Pfade sind per Delegation nicht erreichbar (Kapitel 2.2).</p>
+</body></html>

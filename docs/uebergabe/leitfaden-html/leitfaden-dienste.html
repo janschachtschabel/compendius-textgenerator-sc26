@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Leitfaden: Dienste für die Plattform bauen</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>Leitfaden: Dienste für die Plattform bauen</h1>
+<p><a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/README.md">Übergabe</a> · Stand 27.11.2026, nach der Confluence-Fassung vom 17.–19.11.2026 · für Entwicklerinnen und
+Entwickler von Diensten, auch für Dritte. <strong>Ungeprüft und in Arbeit.</strong>
+Helle HTML-Fassung zum Lesen außerhalb von GitHub: <a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/leitfaden-html/leitfaden-dienste.html">leitfaden-html/</a>, erzeugt mit
+<code>docs/uebergabe/leitfaden_html.py</code>.</p>
+<p><img src="../bilder/leitfaden_bapi.png" alt="Die b-api: Proxy für Dienste und für LLM" /></p>
+<h2>Überblick</h2>
+<p>Ein Dienst ist übergabereif, wenn Team 6 ihn ohne Rückfragen betreiben kann: hinter der b-api, mit Helm-Chart je
+Version, gemessenen Ressourcen und einem Steckbrief. Der Leitfaden dient während der Entwicklung als Gestaltungshilfe
+und bei der Übergabe als Checkliste.</p>
+<p>Grundlage: Vorgaben von Team 6 (Seite „Dienste an den Maschinenraum übergeben“), die b-api-Dokumente zu Routing,
+Delegation und Flows, die GWDG-Auswertung vom 09.10.2026, die Liste der Nacharbeiten von T4 und die Erfahrungen aus
+dem Dienst „Kompendiale Texte“ (dieses Repository). Noch nicht abgestimmte Punkte stehen in Kapitel 8.</p>
+<h2>Muss und Soll</h2>
+<ul>
+<li><strong>Muss:</strong> Vorgabe von Team 6 oder technisch zwingend. Ohne sie übernimmt T6 den Dienst nicht.</li>
+<li><strong>Soll:</strong> bewährte Empfehlung. Wer abweicht, begründet es im Steckbrief.</li>
+</ul>
+<h2>Kapitel</h2>
+<table>
+<thead>
+<tr>
+<th>Kapitel</th>
+<th>Worum es geht</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="leitfaden/01-api.html">1. API und Eingaben</a></td>
+<td>OpenAPI, öffentliche und interne Endpunkte, Header, Antwortzeiten, Jobs, Unabhängigkeit vom Repository</td>
+</tr>
+<tr>
+<td><strong>2. Die b-api</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="leitfaden/02-1-llm-routing.html">2.1 LLM und Routing</a></td>
+<td>LLM nur über die b-api, Routen, Parameterfamilien, Cache, Standardrouten, GWDG-Kontingent</td>
+</tr>
+<tr>
+<td><a href="leitfaden/02-2-dienst-hinter-b-api.html">2.2 Dienst hinter der b-api</a></td>
+<td>Delegations-Token, Personen-Nachweis, Proxy-Eintrag, Betrieb ohne b-api</td>
+</tr>
+<tr>
+<td><a href="leitfaden/02-3-logging-tracing.html">2.3 Logging und Tracing</a></td>
+<td>JSON-Logs, Dienst-ID, Trace-Header</td>
+</tr>
+<tr>
+<td><a href="leitfaden/02-4-b-api-heute.html">2.4 Was die b-api heute bereitstellt</a></td>
+<td>vorhandene Funktionen und Dienste, Quelle der aktuellen Liste</td>
+</tr>
+<tr>
+<td><a href="leitfaden/03-betrieb.html">3. Betrieb</a></td>
+<td>Ports, Metriken, Alarme, Zustand, Datenbanken, Ressourcen, große Daten, Daten-Updates</td>
+</tr>
+<tr>
+<td><a href="leitfaden/04-build-helm.html">4. Build und Helm</a></td>
+<td>Repository, CI, kleine Images, Helm-Chart je Version, Registry</td>
+</tr>
+<tr>
+<td><a href="leitfaden/05-kestra.html">5. Dienste kombinieren</a></td>
+<td>Kestra-Flows über die b-api; Dateikonvertierung und Volltexte im Flow</td>
+</tr>
+<tr>
+<td><a href="leitfaden/06-uebergabe.html">6. Übergabe und Wartung</a></td>
+<td>Übergabepaket, Steckbrief, Kompatibilitätsmatrix, Lebenszyklus</td>
+</tr>
+<tr>
+<td><a href="leitfaden/07-anpassungen.html">7. Anpassungen an bestehenden Diensten</a></td>
+<td>was bestehende Dienste nachrüsten müssen</td>
+</tr>
+<tr>
+<td><a href="leitfaden/08-offene-punkte.html">8. Offene Punkte</a></td>
+<td>was noch mit T6 oder dem b-api-Team zu klären ist; Änderungen dieser Fassung</td>
+</tr>
+</tbody>
+</table>
+<h2>Kurzcheckliste</h2>
+<ul>
+<li>&#9744; OpenAPI aus dem Code, mit Anzeigename, Beschreibung und Beispielen; nur öffentliche Pfade darin.</li>
+<li>&#9744; Jede Funktion auch ohne Repository nutzbar (Text statt Knoten-ID); Ergebnisse als neutrales JSON.</li>
+<li>&#9744; LLM nur über die b-api, mit Routennamen statt Modellnamen; eine Parameterfamilie je Route.</li>
+<li>&#9744; Delegations-Token aus <code>Authorization</code> (oder dem <code>delegationHeader</code>) unverändert an die b-api weitergeben; nie
+loggen, nie speichern, keine eigenen Personen-Header, kein eigener Dienstschlüssel; gilt für alle Dienstaufrufe.</li>
+<li>&#9744; JSON-Logs nach stdout mit <code>service</code>, <code>trace_id</code>, <code>span_id</code>; Trace-Header lesen, weitergeben, sonst anlegen.</li>
+<li>&#9744; Zwei Ports: öffentlich die API, intern <code>/health</code>, <code>/ready</code>, <code>/metrics</code>; Readiness-Probe ohne Abhängigkeiten.</li>
+<li>&#9744; Zustandslos; keine SQLite für geteilte Daten; große Daten auf Volumes, nicht im Image.</li>
+<li>&#9744; Ressourcen gemessen; Worker und Threads passend zum Limit des Containers.</li>
+<li>&#9744; Getaggte Images und Helm-Chart je Version, mit NetworkPolicy und Alarmregeln; Docker Compose als Referenz.</li>
+<li>&#9744; Steckbrief mit Laufzeit, Kosten, Ressourcen, Abhängigkeiten, Ansprechperson und Vertretung.</li>
+</ul>
+<h2>Die Dienst-ID</h2>
+<p>Ein Name für alles, klein, mit Bindestrichen, etwa <code>compendious-text-generator</code>. So findet der Betrieb Logs,
+Metriken, Spans, Kosten und Chart desselben Dienstes unter einem Namen.</p>
+<table>
+<thead>
+<tr>
+<th>Wo</th>
+<th>Beispiel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Proxy-Eintrag der b-api</td>
+<td><code>/api/v1/proxy/compendious-text-generator</code></td>
+</tr>
+<tr>
+<td>Feld <code>service</code> jeder Logzeile, Spans</td>
+<td><code>OTEL_SERVICE_NAME=compendious-text-generator</code></td>
+</tr>
+<tr>
+<td>Helm-Chart und Release</td>
+<td><code>oci://…/charts/compendious-text-generator</code></td>
+</tr>
+<tr>
+<td>Image</td>
+<td><code>…/compendious-text-generator:X.Y.Z</code></td>
+</tr>
+<tr>
+<td>Steckbrief, Kompatibilitätsmatrix</td>
+<td>Zeile <code>compendious-text-generator</code></td>
+</tr>
+<tr>
+<td>Route der b-api, falls eigene</td>
+<td><code>kompendium</code> (sprechend, je Dienst oder geteilt)</td>
+</tr>
+<tr>
+<td>Delegations-Scope eines Flows</td>
+<td><code>proxy:compendious-text-generator</code></td>
+</tr>
+</tbody>
+</table>
+</body></html>

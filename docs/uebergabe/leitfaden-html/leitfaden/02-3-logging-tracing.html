@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>2.3 Logging und Tracing</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>2.3 Logging und Tracing</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="02-2-dienst-hinter-b-api.html">2.2 Dienst hinter der b-api</a> · weiter: <a href="02-4-b-api-heute.html">2.4 Was die b-api heute bereitstellt</a></p>
+<p><img src="../../bilder/leitfaden_tracing.png" alt="Eine Spur über alle Dienste (B3)" /></p>
+<p>Jede Logzeile lässt sich einem Dienst und einer Anfrage über alle Dienste hinweg zuordnen: JSON nach stdout, mit
+Dienst-ID und Trace-ID, die der Dienst übernimmt und weitergibt.</p>
+<h2>Muss</h2>
+<ul>
+<li>&#9744; <strong>Logs nach stdout</strong>, nicht in Dateien im Container.</li>
+<li>&#9744; <strong>Tracing B3-konform:</strong> B3-Header der eingehenden Anfrage lesen, an alle ausgehenden Aufrufe (b-api, andere
+Dienste) weitergeben, sonst eine neue Trace-ID anlegen.</li>
+<li>&#9744; <strong>Trace-Werte nur wohlgeformt übernehmen</strong>, mit Länge und Zeichensatz geprüft; sonst schreibt jeder Aufrufer
+beliebigen Text in jede Logzeile.</li>
+<li>&#9744; <strong>B3 nur an eigene Abhängigkeiten</strong> weitergeben (Repository, b-api), nicht an Dritte wie Wikipedia.</li>
+<li>&#9744; <strong><code>x-client-trace-id</code> durchreichen:</strong> die Vorgabe von T6; über diesen Wert filtert der Betrieb Logs
+dienstübergreifend. Ob T6 daneben die B3-Header auswertet, ist zu klären (Kapitel 8). <code>x-client-trace-id</code> nie
+selbst erzeugen, B3 schon.</li>
+<li>&#9744; <strong>Keine Schlüssel, Tokens, Assertions, Header-Werte oder personenbezogenen Inhalte</strong> in Logs (Kapitel 2.2).</li>
+</ul>
+<h2>Soll</h2>
+<ul>
+<li>JSON-Format mit mindestens <code>timestamp</code>, <code>level</code>, <code>service</code> (Dienst-ID), <code>trace_id</code>, <code>span_id</code>, <code>message</code>; für die
+lokale Entwicklung auf Klartext umschaltbar. Log-Level per Env steuerbar (etwa <code>LOG_LEVEL</code>).</li>
+<li>OpenTelemetry für Spans und Weitergabe: FastAPI- und HTTP-Client-Instrumentierung, B3 als Propagator
+(<code>OTEL_PROPAGATORS</code>), <code>OTEL_SERVICE_NAME</code> gleich der Dienst-ID. Der Export der Spans (<code>tracing.otlpEndpoint</code>) ist im
+Chart abschaltbar.</li>
+<li>Eine Zeile je Anfrage mit Routenklasse, Status, Dauer und <code>trace_id</code>, statt des Access-Logs des Servers. Routenklasse
+statt rohem Pfad, weil der Pfad Text des Aufrufers ist.</li>
+<li>Personenbezogene Werte (Adresse, Kontoname, Suchbegriff) als Pseudonym loggen, gebildet mit einem Schlüssel je
+Prozess: innerhalb eines Laufs unterscheidbar, nach einem Neustart nicht mehr zuzuordnen. Klartext nur per Schalter.</li>
+<li>Metrik-Labels nur aus dem eigenen Code nehmen, etwa eine feste Klasse je Route; der rohe Pfad macht die Label-Menge
+unbegrenzt.</li>
+</ul>
+<h2>Praxis aus „Kompendiale Texte“</h2>
+<ul>
+<li>JSON-Logs nach stdout mit <code>service</code>, <code>trace_id</code>, <code>span_id</code> und <code>client_trace_id</code> (D109, D115); B3 und W3C werden
+geprüft gelesen, B3 geht vor; ausgehend nur an b-api und edu-sharing. <code>x-client-trace-id</code> geht unverändert weiter
+und wird nie erzeugt.</li>
+<li>Die Antwort nennt die Spur im Header <code>X-B3-TraceId</code>, seit 2.27.0 jede Fehlerantwort auch im JSON (<code>trace_id</code>, D119):
+Hinter dem Proxy kommt der Header nur an, wenn <code>allowedResponseHeaders</code> ihn freigibt, der Body immer.</li>
+<li>Das Access-Log von uvicorn ist aus; die eigene Zeile je Anfrage nennt keine Header. Metriken zählen nach Routenklasse;
+die Startzeile einer Anfrage nennt noch den rohen Pfad (offen).</li>
+<li>Der Export der Spans ist über den Helm-Wert <code>tracing.otlpEndpoint</code> einstellbar.</li>
+</ul>
+<p>Muster: <code>app/tracing.py</code>, <code>app/api/request_log.py</code>, <code>app/logging.py</code>.</p>
+</body></html>

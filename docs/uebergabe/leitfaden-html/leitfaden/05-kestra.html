@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>5. Dienste kombinieren: Kestra-Flows über die b-api</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>5. Dienste kombinieren: Kestra-Flows über die b-api</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="04-build-helm.html">4. Build und Helm</a> · weiter: <a href="06-uebergabe.html">6. Übergabe</a></p>
+<p><img src="../../bilder/leitfaden_kestra.png" alt="Kestra-Flows über die b-api" /></p>
+<p>Mehrere Dienste nacheinander, mit Bedingungen, Schleifen oder langer Laufzeit, verbindet ein Kestra-Flow. Er wird
+automatisch zum Endpunkt der b-api, die Authentifizierung, Rechte, Kosten und API-Doku übernimmt. Stand November 2026:
+Lesen im Repository und Proxy-Dienste funktionieren auf Staging. Metadaten schreiben läuft ebenfalls (Flow
+<code>edusharing.chatbot/node-metadata-write</code>); Inhalt ersetzen und Material anlegen sind ungeprüft, Multipart über den
+Repository-Proxy liefert 415. Ob der Flow beim Schreiben mit der eingefrorenen Person schrieb, ist noch zu bestätigen
+(Kapitel 8).</p>
+<h2>Wann ein Flow, wann ein Dienst</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Weg</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ein einzelner Dienstaufruf</td>
+<td>Dienst direkt über die b-api (<code>/api/v1/proxy/&lt;dienst&gt;/…</code>)</td>
+</tr>
+<tr>
+<td>mehrere Dienste, Bedingungen, Schleifen, lange Laufzeit, Ergebnisdateien</td>
+<td>Kestra-Flow</td>
+</tr>
+<tr>
+<td>eine Funktion mit Repository-Bezug, der Dienst bleibt repository-neutral</td>
+<td>Flow liest den Knoten, Dienst bekommt Text (Kapitel 1)</td>
+</tr>
+<tr>
+<td>Arbeit, die nach der Antwort eines Dienstes im Namen der Person weiterlaufen muss</td>
+<td>Kestra-Flow; ein Dienst kann das mit seinem Delegations-Token nicht (Kapitel 2.2)</td>
+</tr>
+</tbody>
+</table>
+<h2>Was ein Dienst dafür mitbringt</h2>
+<ul>
+<li>&#9744; Proxy-Eintrag der b-api mit Dienst-ID (Kapitel 2.2); der Flow ruft ihn nur über die b-api auf.</li>
+<li>&#9744; Texteingaben und neutrales JSON (Kapitel 1), damit Flows Ergebnisse weiterreichen können.</li>
+<li>&#9744; Dokumentierte Antwortzeiten; der Flow setzt danach sein <code>readIdleTimeout</code>.</li>
+<li>Ruft ein Flow einen Dienst per <code>proxy:&lt;dienst&gt;</code> auf, bekommt der Dienst, sofern er <code>forwardDelegation</code> eingeschaltet
+hat, ein abgeleitetes Service-Token des Jobs: nur mit Scopes, die der Dienst listet und der Job hat, nie
+Schreib-Scopes. Es lebt und endet mit dem Job. Der Dienst reicht es wie das Delegations-Token unverändert zurück.</li>
+<li>Ein Dienst kann mit seinem Delegations-Token keinen Flow starten.</li>
+</ul>
+<h2>In sechs Schritten zum Endpunkt</h2>
+<ol>
+<li><strong>Kestra:</strong> Flow anlegen; <code>namespace</code> + <code>id</code> ergeben den Endpunkt und bleiben danach unverändert.</li>
+<li><strong>Kestra:</strong> Label <code>bapi.expose: &quot;true&quot;</code>. Ruft der Flow Dienste auf, zusätzlich Label <code>bapi.scopes</code> und Input
+<code>bapi_token</code> (Typ <code>SECRET</code>) – nur beide zusammen. Das gilt auch für Repository-Zugriff, etwa <code>bapi.scopes: edu-sharing-repo</code>.</li>
+<li><strong>Kestra:</strong> Tasks rufen die Dienste über die b-api mit <code>Authorization: Bearer {{ inputs.bapi_token }}</code>; Ergebnisse
+als <code>outputs</code> deklarieren. Keine Personen-Header setzen; die Person steckt im Token.</li>
+<li><strong>b-api:</strong> Der Sync (spätestens nach 2 Minuten) erzeugt <code>POST /api/v1/jobs/flows/&lt;namespace&gt;/&lt;id&gt;</code>, das Privileg
+<code>JOB_RUN_&lt;NAMESPACE&gt;_&lt;ID&gt;</code> und die Swagger-Doku.</li>
+<li><strong>b-api-Admin:</strong> am API-Schlüssel unter Berechtigungen → JOBS den Flow freigeben, dazu die Rechte aller aufgerufenen
+Dienste – sonst 403. Ein Schlüssel mit der ganzen Rolle JOBS bekommt neue Flows automatisch. Die Scopes aus
+<code>bapi.scopes</code> gelten sofort; eine Freigabe durch einen Admin gibt es dafür nicht. Admins selbst starten vorerst keine
+Flows (403).</li>
+<li><strong>Aufrufer:</strong> Braucht der Flow Repository-Scopes oder <code>edu-sharing-llm</code>, wird er über den Repository-Proxy <code>/bapi/**</code>
+im Kontext der angemeldeten Person gestartet; die b-api friert die Person im <code>bapi_token</code> ein. Ohne diese Scopes
+reicht ein Start direkt an der b-api mit <code>X-API-KEY</code>; mit ihnen ergibt ein solcher Start 400. → 202 mit <code>jobId</code> →
+<code>GET /api/v1/jobs/{jobId}</code> abfragen, bis <code>SUCCEEDED</code>.</li>
+</ol>
+<pre><code class="language-yaml">id: beispiel-flow
+namespace: meine.firma
+labels:
+  bapi.expose: &quot;true&quot;
+  bapi.scopes: &quot;llm&quot;
+  bapi.maxRuntime: &quot;PT2H&quot;
+inputs:
+  - id: bapi_token
+    type: SECRET
+  - id: thema
+    type: STRING
+    description: Thema des Textes
+    required: true
+tasks:
+  - id: text
+    type: io.kestra.plugin.core.http.Request
+    uri: &quot;https://&lt;b-api-host&gt;/api/v1/llm/router/chat/completions&quot;
+    method: POST
+    headers:
+      Authorization: &quot;Bearer {{ inputs.bapi_token }}&quot;
+    body: '{&quot;model&quot;: &quot;&lt;route&gt;&quot;, &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;{{ inputs.thema }}&quot;}]}'
+outputs:
+  - id: antwort
+    type: STRING
+    value: &quot;{{ outputs.text.body }}&quot;
+</code></pre>
+<h2>Regeln</h2>
+<ul>
+<li><strong>Token statt Schlüssel:</strong> Die b-api füllt <code>bapi_token</code> je Job; der echte Schlüssel erreicht Kestra nie. Das Token
+trägt die beim Start verifizierte Person. Kosten und Kontingent laufen auf den Schlüssel des Aufrufers.</li>
+<li>Im Flow gelten die Rechte der Person; ein Dienstkonto als Rückfall gibt es nicht.</li>
+<li>Scopes begrenzen das Token, sie erweitern nie die Rechte des Schlüssels: <code>llm</code>, <code>edu-sharing-llm</code>,
+<code>edu-sharing-repo</code> (lesen), <code>edu-sharing-repo-write</code>, <code>edu-sharing-repo-content</code>, <code>proxy:&lt;dienst&gt;</code> (je Dienst ein
+Eintrag, kein <code>proxy:*</code>).</li>
+<li>Nur Outputs sind sichtbar, keine Logs und keine Task-Ergebnisse. Keine Secrets in Outputs.</li>
+<li>Repository-Properties sind Listen: Zugriff mit <code>[0]</code>.</li>
+<li>Laufzeit: <code>bapi.maxRuntime</code> ist im Standard 24 h, das Token gilt höchstens 12 h. Flows, die Dienste aufrufen, setzen
+<code>bapi.maxRuntime</code> daher auf höchstens <code>PT12H</code>.</li>
+<li>Inputs immer mit <code>type</code> und <code>description</code>; daraus entsteht die Swagger-Doku.</li>
+</ul>
+<h2>Grenzen</h2>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Wert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sync-Intervall</td>
+<td>2 Minuten</td>
+</tr>
+<tr>
+<td>unfertige Jobs je Schlüssel</td>
+<td>20 (danach 429)</td>
+</tr>
+<tr>
+<td>Laufzeit je Job</td>
+<td>Standard 24 h, per <code>bapi.maxRuntime</code> änderbar</td>
+</tr>
+<tr>
+<td>Lebensdauer <code>bapi_token</code></td>
+<td>bis Jobende, höchstens 12 h</td>
+</tr>
+<tr>
+<td>Lebensdauer Delegations-Token eines Dienstaufrufs</td>
+<td>bis Aufrufende, höchstens 6 h; per <code>delegationLifetimeSeconds</code> einstellbar (mindestens 60 s)</td>
+</tr>
+<tr>
+<td>Datei-Inputs</td>
+<td>50 MB je Datei, 100 MB je Start, 10 Dateien</td>
+</tr>
+<tr>
+<td>Aufbewahrung</td>
+<td>Jobs 30 Tage, Dateien 7 Tage</td>
+</tr>
+<tr>
+<td>Service-Token für einen per <code>proxy:&lt;dienst&gt;</code> gerufenen Dienst</td>
+<td>lebt und endet mit dem Job; nur gemeinsame Scopes, nie Schreib-Scopes</td>
+</tr>
+</tbody>
+</table>
+<h2>Dateikonvertierung und Volltexte im Flow</h2>
+<p>Braucht ein Dienst den Text eines Materials, liest er ihn über <code>GET /api/v1/edu-sharing/repo/nodes/{id}/text</code>.
+edu-sharing erzeugt den Volltext beim ersten Abruf, speichert ihn in <code>ccm:fulltextcontent</code> und liefert <code>{&quot;text&quot;: &quot;…&quot;}</code>; eine neue Datei oder URL verwirft ihn. Hat der Knoten eine URL, kommt der Text der Webseite, sonst der Text der
+Datei. Der Aufrufer braucht dabei eine verifizierte Person, also das Delegations-Token oder den Weg über den
+Repository-Proxy.</p>
+<p><strong>Muss:</strong> Lesen nur über <code>…/nodes/{id}/text</code> mit Scope <code>edu-sharing-repo</code> (ohne verifizierte Person 400
+<code>EDU_USER_REQUIRED</code>). <code>POST …/textContent</code> nie nutzen: Es schreibt die Binärdatei, nicht den Volltext, und löscht
+danach den Volltext-Cache. Leeren Text als normalen Fall behandeln und melden, statt abzubrechen.</p>
+<p><strong>Soll:</strong> Timeout großzügig (erster Abruf extrahiert; im Flow etwa <code>readIdleTimeout: PT2M</code>); lange Texte vor
+LLM-Aufrufen kürzen oder teilen; je Material unterscheiden: Text, kein Text, Fehler.</p>
+<table>
+<thead>
+<tr>
+<th>Der Knoten hat</th>
+<th>Volltext</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>eine URL, auch zusätzlich eine Datei</td>
+<td>Text der Webseite über die Text-Extraktion; die Datei wird ignoriert. Nur mit aktivem Feature <code>url-fulltext</code></td>
+</tr>
+<tr>
+<td>PDF mit Textebene, DOCX, PPTX, XLSX, ODT, HTML, RTF</td>
+<td>flacher Text ohne Überschriften, Listen, Tabellen; bei Excel mit Blattnamen</td>
+</tr>
+<tr>
+<td><code>.txt</code>, <code>.csv</code>, Text als <code>application/octet-stream</code></td>
+<td>unverändert</td>
+</tr>
+<tr>
+<td>Markdown, JSON, XML, SVG, EPUB, Bilder</td>
+<td>kein Text (<code>TRANSFORM_ERROR_UNSUPPORTED</code>)</td>
+</tr>
+<tr>
+<td>gescannte PDF</td>
+<td>kein Text (<code>NO_CONTENT</code>), keine Texterkennung</td>
+</tr>
+<tr>
+<td>ZIP</td>
+<td>nur die Dateinamen im Archiv</td>
+</tr>
+</tbody>
+</table>
+<p><code>?forceUpdate=true</code> (neu extrahieren) ist Admins vorbehalten. Einen selbst erzeugten Volltext, etwa Markdown aus
+docling, kann ein Dienst nicht am Knoten ablegen: <code>ccm:fulltextcontent</code> schreiben nur Repository und b-api. Ein
+besserer Konverter liefert sein Ergebnis deshalb an den Aufrufer zurück. Offen: der Speicherort für strukturierten Text
+(Kapitel 8).</p>
+<p>Warum ein Flow nicht angeboten wird, steht in der b-api auf der Seite „Flows“ unter „Letzter Sync“.</p>
+</body></html>

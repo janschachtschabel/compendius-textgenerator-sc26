@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>3. Betrieb</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>3. Betrieb</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="02-4-b-api-heute.html">2.4 Was die b-api heute bereitstellt</a> · weiter: <a href="04-build-helm.html">4. Build und Helm</a></p>
+<p><img src="../../bilder/leitfaden_ports.png" alt="Zwei Ports und eine NetworkPolicy" /></p>
+<p>T6 betreibt einen Dienst ohne Sonderwissen, wenn er zustandslos ist, seine Infrastruktur-Endpunkte intern hält, in die
+gemessenen Grenzen seines Containers passt und große Daten von außen bezieht.</p>
+<h2>Ports, Proben, Metriken, Alarme</h2>
+<ul>
+<li><strong>Muss – zwei Ports:</strong> öffentlich nur die API (über b-api oder Ingress); intern <code>/health</code>, <code>/ready</code> und <code>/metrics</code>
+(Prometheus). Geht das nicht, die auszublendenden Pfade benennen. Kritisch sind vor allem die Metriken.</li>
+<li><strong>Muss – Readiness-Probe ohne Abhängigkeiten:</strong> Prüft die Readiness-Probe das Repository oder die b-api, nimmt
+Kubernetes bei deren Ausfall alle Pods aus dem Verkehr, und der Dienst kann nicht einmal mehr „vorübergehend nicht
+erreichbar“ melden. Bewährt: <code>/health</code> dient beiden Proben; die Liveness-Probe fragt den internen Port, die
+Readiness-Probe den öffentlichen, damit ein Pod mit kaputtem öffentlichem Listener aus der Rotation fällt. <code>/ready</code>
+prüft die Abhängigkeiten getrennt, höchstens einmal je 30 s, für Monitoring oder Circuit-Breaker.</li>
+<li><strong>Muss – Basis-Metriken</strong> über die Prometheus-Bibliothek des Frameworks, nur am internen Port.</li>
+<li><strong>Muss – Applikationsmetriken</strong> legt T4 je Dienst fest, etwa Warteschlange, Verarbeitungsdauer, Fehlerrate der
+LLM-Aufrufe. Tokens und Kosten erfasst die b-api bereits je Schlüssel.</li>
+<li><strong>Muss – Alarmregeln</strong>, die über den Ready-Check hinausgehen, liefert der Dienst im Helm-Chart mit. Soll: mit Tests
+(<code>promtool test rules</code>).</li>
+<li><strong>Soll – mehrere Worker:</strong> Mit mehr als einem Uvicorn- oder Gunicorn-Worker darf der interne Port nur einmal gebunden
+werden, und Prometheus braucht den Multiprozess-Modus (<code>PROMETHEUS_MULTIPROC_DIR</code>).</li>
+<li><strong>Muss – NetworkPolicy:</strong> eingehend nur von der b-api (öffentlicher Port) und vom Monitoring (interner Port);
+ausgehend nur DNS und was der Dienst braucht. Eine NetworkPolicy kennt keine Hostnamen: Ziele per <code>ipBlock</code> oder
+FQDN-Regeln des CNI begrenzen. Sie braucht die Namespaces von Ingress-Controller und Monitoring; ein Chart kann die
+nicht raten. Daher im Chart ohne Vorgabe aus und die Namespaces im Übergabepaket als Plattform-Angabe von T6
+anfordern.</li>
+<li><strong>Soll – Ingress auf fremdem Host:</strong> einen Pfad auf dem Host eines anderen Dienstes ohne <code>rewrite-target</code> bauen. Bei
+ingress-nginx schaltet die Annotation Regex-Pfade für alle Ingress-Objekte desselben Hosts ein. Besser den Pfad
+unverändert weiterreichen und im Dienst bedienen.</li>
+</ul>
+<h2>Zustand und Skalierung</h2>
+<ul>
+<li><strong>Muss – Aussage zur Skalierung:</strong> Hält der Dienst Zustand (Sessions, Historien, Caches, Job-Status)? Liefern mehrere
+Pods dieselbe Antwort? Teilen sie ein Volume? Wo liegen Grenzen (Einzel-Worker, Locks, Rate-Limits externer APIs wie
+das GWDG-Kontingent)?</li>
+<li><strong>Soll – zustandslos:</strong> Jeder Pod beantwortet jede Anfrage; Zustand liegt in einer Datenbank oder einem Cache
+außerhalb des Pods. Mit einer Datei auf einem ReadWriteOnce-Volume gibt es eine Instanz und die Strategie <code>Recreate</code>;
+jedes Update hat dann einen kurzen Ausfall, im Steckbrief nennen.</li>
+<li><strong>Soll – Hintergrundaufgaben</strong> über eine Warteschlange (etwa Redis) mit eigenen Worker-Pods oder als CronJob. Sie
+können nicht im Namen der Person die b-api rufen (Kapitel 2.2).</li>
+<li><strong>Soll – Grenzen je Schlüssel statt je Adresse:</strong> Hinter der b-api kommen alle Nutzer von einer Adresse; Begrenzungen
+je Adresse treffen dann alle zugleich.</li>
+<li><strong>Muss – X-Forwarded-For:</strong> Wer es auswertet, liest nur den Eintrag des eigenen, vertrauten Proxys (etwa per
+<code>TRUST_PROXY</code>), sonst kann jeder seine Adresse erfinden.</li>
+<li><strong>Muss – kurze Architekturübersicht</strong> mit Komponenten, Abhängigkeiten und Datenflüssen.</li>
+</ul>
+<h2>Datenbanken</h2>
+<table>
+<thead>
+<tr>
+<th>Datenbank</th>
+<th>Bei mehreren Pods</th>
+<th>Einsatz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>geeignet: Netzwerkzugriff, Transaktionen</td>
+<td>relationale Daten</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>geeignet: Netzwerkzugriff, flexibles Schema</td>
+<td>Dokumente</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>geeignet: schneller geteilter Speicher</td>
+<td>Caches, Sessions, Warteschlangen, Locks</td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td>nicht geeignet: dateibasiert, Schreibsperren</td>
+<td>nur Entwicklung, Tests oder rein lesende, mitgelieferte Daten</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Muss:</strong> Zugang vollständig per Env, damit derselbe Dienst gegen eine mitgelieferte oder eine externe Instanz läuft;
+im Chart abschaltbar (<code>postgresql.enabled: false</code> plus Verbindung zu einer externen Instanz).</p>
+<h2>Ressourcen</h2>
+<ul>
+<li><strong>Muss – messen statt schätzen:</strong> RAM und CPU unter realistischer Last (<code>docker stats</code> oder die cgroup), jeweils
+Leerlauf, warm und Spitze; Speicher für Modelle gesondert ausweisen; GPU nennen, falls nötig.</li>
+<li><strong>Muss – fest oder elastisch?</strong> Angeben, ob der Speicher mit der Last wächst, und Request und Limit mit Puffer
+empfehlen: Limit ≈ gemessene Spitze + 20 bis 30 %. Größere Puffer begründen.</li>
+<li><strong>Muss – passend zum Limit einstellen.</strong> Kubernetes setzt Request und Limit, der Kernel setzt sie durch (Speicher
+darüber: OOMKill, CPU darüber: Drosselung). Der Dienst muss hineinpassen:
+<ul>
+<li>Worker-Zahl (<code>WEB_CONCURRENCY</code>) × Speicher je Worker + Grundbedarf ≤ Limit.</li>
+<li>Threads von numpy/BLAS richten sich nach den Kernen des Knotens, nicht nach dem CPU-Limit: <code>OMP_NUM_THREADS</code> und
+<code>OPENBLAS_NUM_THREADS</code> setzen und unter Last messen.</li>
+<li>Eigene Pools (Threads, parallele LLM-Aufrufe) und Caches mit festen Obergrenzen.</li>
+<li>Redis oder eine JVM brauchen ihre Grenze ausdrücklich (<code>maxmemory</code>, <code>-Xmx</code>); Python liest das Limit nicht selbst.</li>
+</ul>
+</li>
+</ul>
+<h2>Große Daten</h2>
+<ul>
+<li><strong>Muss:</strong> Modelle, Indizes und Korpora nicht ins Image. Herunterladbar bereitstellen und über einen PVC einbinden,
+befüllt von einem Init-Container, Sidecar oder CronJob. Daten-Updates laufen dann ohne neues Image.</li>
+<li><strong>Soll:</strong> Mehrere Pods teilen das Volume nur lesend oder per ReadWriteMany; schreiben darf genau ein Prozess.</li>
+<li><strong>Muss:</strong> Quelle, Volume-Größe und erwartetes Wachstum angeben.</li>
+</ul>
+<h2>Updates der Daten</h2>
+<ul>
+<li><strong>Soll – CronJobs im Helm-Chart</strong>, nachts gestaffelt, <code>concurrencyPolicy: Forbid</code>, eigene Ressourcen je Job.
+<code>Forbid</code> verhindert nur Überlappung desselben Jobs; dass verschiedene Jobs nicht zugleich laufen, sichern gemessene
+Laufzeiten mit Abstand oder eine gemeinsame Sperre.</li>
+<li><strong>Soll – ein Image mit mehreren Modi</strong> (API, Updater per Kommandozeile) statt mehrerer Images.</li>
+<li><strong>Muss – sauber beenden</strong>, für Updater und API: Der Lauf ist PID 1; SIGTERM abfangen, Status schreiben, Sperre
+freigeben. Die API lässt laufende Anfragen auslaufen; <code>terminationGracePeriodSeconds</code> darüber setzen.</li>
+<li><strong>Muss – überwachen:</strong> Alarm, wenn seit dem letzten Termin kein Lauf gelang; Stand der Daten in <code>/health</code>.</li>
+</ul>
+<h2>Praxis aus „Kompendiale Texte“</h2>
+<ul>
+<li>RAM weitgehend fest: 3,3 GiB nach Start, 4,0 GiB warm, unter Last +0,2 GiB (2 Worker); je Worker rund 2 GiB.
+Empfohlen: Request 5 Gi, Limit 6 Gi – über der 30-%-Regel, begründet im Steckbrief.</li>
+<li>Mehr CPU je Worker hilft nicht (Interpreter-Sperre); skaliert wird über Worker und Pods. Threads von numpy/BLAS:
+siehe Messung M93 und Steckbrief.</li>
+<li>Proben: Start und Liveness auf <code>/health</code>, Readiness auf <code>/ready</code>, alle am internen Port. <code>/ready</code> prüft nur die
+lokalen Archive, keine b-api und kein Repository; am öffentlichen Port antwortet <code>/health</code> mit 404 (D110).</li>
+<li>SQLite-Indexe nur lesend, als lokale Kopie je Pod im <code>emptyDir</code> (<code>INDEX_COPY_DIR</code>). Die API hängt die Volumes nur
+lesend ein; schreiben nur die Updater, je genau einer.</li>
+<li>Vier Updater als CronJobs: GND 01:15 und Wikidata 02:15 täglich, Lehrpläne 03:15 und Kiwix 04:15 sonntags.</li>
+<li>NetworkPolicy im Chart seit 2.27.0 standardmäßig aus (D120); die Peers in den Values sind ein Beispiel.</li>
+</ul>
+<p>Muster: <a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/steckbrief.md">Steckbrief</a>, <a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/README.md">README der Übergabe</a>, Lastmessung.</p>
+</body></html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>1. API und Eingaben</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>1. API und Eingaben</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · weiter: <a href="02-1-llm-routing.html">2.1 LLM und Routing</a></p>
+<p><img src="../../bilder/leitfaden_eingaben.png" alt="Eingaben ohne Repository: Thema, Text oder Knoten-ID, Ergebnis als neutrales JSON" /></p>
+<p>Ein Dienst beschreibt seine öffentliche API vollständig in OpenAPI, bietet jede Funktion auch ohne Repository an und
+antwortet entweder schnell oder asynchron.</p>
+<h2>Muss</h2>
+<ul>
+<li>&#9744; <strong>OpenAPI liefern</strong>, Pfad dokumentiert (etwa <code>/openapi.json</code>, lesbar unter <code>/docs</code>). Ohne Spec keine
+Einbindung in die b-api. <strong>MCP-Dienste:</strong> Die Schnittstelle ist <code>POST /mcp</code>, beschrieben durch <code>tools/list</code> mit
+Ein- und Ausgabeschemata; dort gilt <code>tools/list</code> als Spezifikation, die OpenAPI-Pflicht nur für die übrigen
+REST-Pfade.</li>
+<li>&#9744; <strong>Anzeigename und Beschreibung</strong> für Endnutzende in <code>info.title</code> und <code>info.description</code>: was der Dienst kann.
+Grundlage für den künftigen Produktkatalog.</li>
+<li>&#9744; <strong>Nur öffentliche Endpunkte in der Spec.</strong> <code>/health</code>, <code>/ready</code> und <code>/metrics</code> stehen nicht darin und sind von
+außen nicht erreichbar (Kapitel 3). Was in der Spec steht, erscheint in der öffentlichen Doku der b-api; interne
+Pfade (Konfiguration, Debug, Backup) gehören nicht hinein. Die b-api kann Pfade zusätzlich per <code>pathToIgnore</code>
+ausblenden.</li>
+<li>&#9744; <strong>Header:</strong> Standard ist keiner vom Client und keiner zurück. Benötigte Header benennen und begründen. Hinter
+der b-api kommen sie nur durch, wenn der Proxy-Eintrag sie freigibt (<code>allowedRequestHeaders</code>,
+<code>allowedResponseHeaders</code>, Kapitel 2.2).</li>
+<li>&#9744; <strong>Content-Types:</strong> Standard <code>application/json</code>. Streaming (SSE), Dateien und Bilder vorab mit T6 abstimmen;
+Freigabe im Proxy-Eintrag über <code>allowedResponseContentTypes</code>. MCP hinter einem Proxy: <code>Accept:     application/json, text/event-stream</code> muss durchkommen, Pufferung am Proxy abschalten. Offen: Ob der Proxy für
+Dienste Streams nach rund 30 s abbricht wie bei LLM-Aufrufen, ist ungeprüft; bis dahin JSON statt SSE.</li>
+<li>&#9744; <strong>Antwortzeiten</strong> je Endpunkt angeben, damit Proxy und Ingress passende Timeouts bekommen.</li>
+</ul>
+<h2>Soll</h2>
+<ul>
+<li><strong>Spec aus dem Code erzeugen</strong> (FastAPI, Springdoc …). Eine veraltete Spec ist schlimmer als eine fehlende. Je
+Endpunkt ein kurzes und ein vollständiges Beispiel, jeder Parameter erklärt.</li>
+<li><strong>Lang laufende Verarbeitung asynchron</strong> (ab etwa 30 s): Job anlegen, ID zurückgeben, Status abfragen. Oder als
+Kestra-Flow anbieten (Kapitel 5). Wer länger synchron antwortet, begründet das im Steckbrief und nennt das nötige
+Proxy-Timeout.
+<ul>
+<li>Ruft der Dienst dabei im Namen der Person die b-api zurück, muss er im Aufruf fertig werden: Das
+Delegations-Token endet mit dem Aufruf (Kapitel 2.2). Ein eigener Job im Dienst kann nach der Antwort nicht mehr
+zurückrufen; dafür ist ein Kestra-Flow nötig.</li>
+<li>Dritte Form ohne Job-Endpunkt: Pläne in Stücken. Jeder Aufruf erledigt einen begrenzten Teil und gibt ein
+Fortsetzungs-Token zurück; im Hintergrund läuft nichts.</li>
+</ul>
+</li>
+<li><strong>Fehler als JSON</strong> mit verständlicher Meldung und der <code>trace_id</code> (Kapitel 2.3). 4xx für Fehler des Aufrufers, 5xx
+nur für eigene. Dauerhafte Fehler nie als 503 melden, sonst wiederholen Clients umsonst.</li>
+<li>„Nicht erreichbar“, „nichts vorhanden“ und „für diese Anmeldung abgelehnt“ sind drei verschiedene Antworten. Nur 429
+und 5xx einer Abhängigkeit werden als vorübergehend gemeldet, mit <code>retryAfter</code>. Fehlt eine Anmeldung ganz, antwortet
+der Dienst anonym; 401 nur für eine vorgelegte, aber unbrauchbare Anmeldung.</li>
+</ul>
+<h2>Unabhängig vom Repository</h2>
+<p>Jede Funktion nimmt auch Text als Eingabe, nicht nur eine Knoten-ID, und liefert neutrales JSON (oder Markdown im
+JSON) ohne Annahmen über den Metadatensatz eines Kunden. WLO ist nicht jedes edu-sharing: WLO-eigene Felder (etwa
+<code>ccm:oeh_*</code>, Fachportale) nur optional nutzen. Feste Adressen einer edu-sharing-Instanz im Code oder in der Env
+entfallen.</p>
+<p>Braucht eine Funktion trotzdem Inhalte aus dem Repository, gibt es drei Wege:</p>
+<table>
+<thead>
+<tr>
+<th>Weg</th>
+<th>Wann</th>
+<th>Zu beachten</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text als Eingabe, der Aufrufer liest den Knoten selbst</td>
+<td>Standard</td>
+<td>Ein Hilfsendpunkt „Knoten als Text“ im Dienst ist erlaubt, wenn er dieselben Felder liefert wie die Texteingabe</td>
+</tr>
+<tr>
+<td>Ein Kestra-Flow liest den Knoten und übergibt Text an den Dienst</td>
+<td>Repository-Bezug ohne Repository-Code im Dienst</td>
+<td>Der Flow wird über den Repository-Proxy <code>/bapi/**</code> im Kontext der angemeldeten Person gestartet; die b-api hält die Person im <code>bapi_token</code> fest (Kapitel 5)</td>
+</tr>
+<tr>
+<td>Der Dienst liest über die edu-sharing-Endpunkte der b-api</td>
+<td>wenn der Dienst selbst lesen muss</td>
+<td>Nur mit dem Delegations-Token eines Aufrufs, der über <code>/bapi/**</code> begann (Kapitel 2.2), und nur lesend. Ohne verifizierte Person 400 <code>EDU_USER_REQUIRED</code>, auch für öffentliche Inhalte. Metadatensätze unterscheiden sich je Instanz; fehlende Endpunkte an T6 melden</td>
+</tr>
+</tbody>
+</table>
+<p>Die b-api bietet zehn Repository-Pfade unter <code>/api/v1/edu-sharing/repo/…</code> (Kapitel 2.4). Es fehlen unter anderem die
+Kinderliste eines Knotens, Eltern, Verwendungen, Workflow, Rechte, Löschen und Verschieben; Pfade außerhalb der zehn
+antworten 404. Ein Dienst, der mehr braucht, liest heute direkt aus dem Repository.</p>
+<ul>
+<li><strong>Wer direkt mit Personenkontext liest:</strong> Ein unbekanntes oder beendetes Ticket bzw. eine beendete Sitzung antwortet
+200 als Gast <code>esguest</code>. Entscheidend ist der ausgewiesene Name, nicht der Status. Mit <code>DisableGuest: true</code> antwortet
+edu-sharing dann 401; ein abgelaufenes Ticket antwortet an der Identitätsabfrage 404.</li>
+<li><strong>Wer ins Repository schreibt:</strong> Das Repository antwortet in mehreren Fällen 200 und verwirft trotzdem. Nach jedem
+Schreiben nachlesen und mit dem Gesendeten vergleichen. Ein 5xx beim Schreiben bleibt „offen“ und wird vor einem
+erneuten Senden nachgelesen.</li>
+</ul>
+<h2>Praxis aus „Kompendiale Texte“</h2>
+<ul>
+<li>Die Spec entsteht aus FastAPI, je Endpunkt mit Beispielen vom kürzesten bis zum vollständigen Aufruf; ein Test
+prüft, dass jedes Feld in einem Beispiel vorkommt und jeder Wert erklärt ist.</li>
+<li>Eingaben ohne Repository: <code>topic</code>, <code>material</code> (Titel, Beschreibung, Schlagwörter), <code>collection_context</code> und
+<code>sources</code>. <code>GET /api/v2/nodes/{id}</code> gibt einen Knoten als genau diese Felder aus (<code>text_input</code>); Tests zeigen, dass
+Text und Knoten-ID dasselbe Ergebnis liefern.</li>
+<li>Seit 2.27.0 (D119): Lücken der Konfiguration (kein LLM, kein Repository, kein erzeugbarer Teil) antworten 422 statt
+503; 503 bleibt nur für Archive, die noch laden. Jede Fehlerantwort trägt <code>trace_id</code> im JSON.</li>
+<li>Synchron mit Frist 300 s: im Standard 28 s, bei fünf Anfragen zugleich bis 86 s. Proxy-Timeout mindestens 330 s;
+das weicht von der 30-s-Empfehlung ab und ist im Steckbrief begründet.</li>
+<li><code>node_id</code>, <code>collection_id</code> und Teil 3 lesen heute direkt aus dem Repository, mit dem Gastkonto der WLO; die b-api hat
+keine Kinderliste. Künftig liest <code>GET /api/v2/nodes/{id}</code> mit Delegations-Token und verifizierter Person (Kapitel 7).</li>
+</ul>
+<p>Muster: <a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/aufrufe.md">aufrufe.md</a>, <code>app/api/v2/</code>.</p>
+</body></html>

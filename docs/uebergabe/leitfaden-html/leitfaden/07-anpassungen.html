@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>7. Anpassungen an bestehenden Diensten</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>7. Anpassungen an bestehenden Diensten</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="06-uebergabe.html">6. Übergabe</a> · weiter: <a href="08-offene-punkte.html">8. Offene Punkte</a></p>
+<p>Wegen der Umstellung der b-api am 10.11.2026 müssen alle Dienste hinter der b-api nachrüsten:</p>
+<ul>
+<li>&#9744; Token aus <code>Authorization</code> (oder <code>delegationHeader</code>) übernehmen und unverändert zurückgeben (Kapitel 2.2).</li>
+<li>&#9744; <code>X-Edu-User-Id</code>, <code>X-Edu-App-*</code>, <code>X-API-KEY</code> und den eigenen Dienstschlüssel samt Rückfall auf <code>B_API_KEY</code> aus
+allen Rückrufen entfernen; ein mitgeschickter <code>X-API-KEY</code> hätte Vorrang vor dem Token.</li>
+<li>&#9744; Hintergrundarbeit prüfen, die nach der Antwort die b-api ruft; sie geht mit dem Token nicht mehr und muss in den
+Aufruf oder in einen Kestra-Flow.</li>
+<li>&#9744; Im Proxy-Eintrag <code>forwardApiKey</code> durch <code>forwardDelegation</code> mit <code>delegationScopes</code> ersetzen lassen (b-api-Admin).</li>
+<li>&#9744; Readiness-Probe auf <code>/health</code> ohne Abhängigkeiten umstellen (Kapitel 3).</li>
+<li>&#9744; Prüfen, ob die OpenAPI interne Pfade (Konfiguration, Debug, Backup) zeigt, und sie entfernen oder per
+<code>pathToIgnore</code> sperren.</li>
+<li>&#9744; Lokalen Dev-Modus einbauen: Basis-URL und Anmeldung für ausgehende Aufrufe per Env umschaltbar, nur lokal aktiv
+(Kapitel 2.2, Testen).</li>
+<li>&#9744; <strong>Chatbot (Sammlungsassistent):</strong> Job-Start klären (Kapitel 8), weil das Delegations-Token keine Flows starten kann.</li>
+<li>&#9744; <strong>edu-sharing-python-client:</strong> <code>BildungsAPI</code> schickt den Schlüssel als <code>X-API-KEY</code>, der Vorrang vor dem Token hat.
+Für Dienste hinter der b-api auf das Durchreichen von <code>Authorization: Bearer</code> umstellen; den Hinweis zum
+Gateway-Konto im Template-Modus anpassen (es gibt kein Dienstkonto mehr).</li>
+<li>&#9744; <strong>Kestra-Seite:</strong> Start mit <code>X-Edu-User-Id</code> streichen; Flows mit Repository-Scopes nur noch über den
+Repository-Proxy starten.</li>
+</ul>
+<h2>Stand „Kompendiale Texte“ (Release 2.28.0)</h2>
+<table>
+<thead>
+<tr>
+<th>Punkt</th>
+<th>Stand</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Token durchreichen</td>
+<td>erledigt: <code>B_API_KEY_SOURCE=delegation</code> (D117), Vorgabe im Helm-Chart; nie <code>X-API-Key</code>, nie <code>B_API_KEY</code>. Seit 2.28.0 erkennt die Vorgabe <code>auto</code> das Token ohne Einstellung (D122)</td>
+</tr>
+<tr>
+<td>Rückfall auf <code>B_API_KEY</code></td>
+<td>in <code>delegation</code> aus; <code>env</code> bleibt für den Betrieb ohne b-api und die lokale Entwicklung (Dev-Modus)</td>
+</tr>
+<tr>
+<td>Hintergrundarbeit</td>
+<td>keine: jede Anfrage antwortet synchron, kein Rückruf nach der Antwort</td>
+</tr>
+<tr>
+<td>Proxy-Eintrag</td>
+<td>offen beim Admin der b-api: <code>forwardDelegation</code>, <code>delegationScopes: llm</code>, Header-Freigaben (Steckbrief)</td>
+</tr>
+<tr>
+<td>Readiness</td>
+<td>erfüllt: <code>/ready</code> prüft nur die lokalen Archive, keine b-api und kein Repository (am internen Port, Abweichung vom bewährten Muster im Steckbrief)</td>
+</tr>
+<tr>
+<td>Interne Pfade in der OpenAPI</td>
+<td>erfüllt: <code>/health</code>, <code>/ready</code>, <code>/metrics</code>, Status und Admin stehen nicht darin (D110)</td>
+</tr>
+<tr>
+<td>Route statt Modellname</td>
+<td>vorbereitet: <code>B_API_ROUTE=kompendium</code> in <code>.env.example</code> → Router (D118); bis die Route angelegt ist, geht <code>gpt-6-luna</code> von selbst direkt (D123)</td>
+</tr>
+<tr>
+<td><code>GET /api/v2/nodes/{id}</code> mit Person</td>
+<td>offen: liest heute direkt mit dem Gastkonto; mit Person erst über die b-api-Pfade (fehlende Kinderliste)</td>
+</tr>
+</tbody>
+</table>
+</body></html>

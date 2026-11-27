@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>6. Übergabe und Wartung</title><style>
+:root { color-scheme: light; }
+body { background: #ffffff; color: #1f2933; font: 15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+       max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { color: #111827; line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.8em; border-bottom: 1px solid #dde2e8; padding-bottom: .3em; margin-top: .2em; }
+h2 { font-size: 1.35em; border-bottom: 1px solid #eef1f4; padding-bottom: .2em; }
+a { color: #2f6db5; }
+code { background: #f1f4f7; color: #1f2933; padding: .1em .35em; border-radius: 4px; font-size: .9em;
+       font-family: "JetBrains Mono", Consolas, monospace; }
+pre { background: #f6f8fa; border: 1px solid #dde2e8; border-radius: 6px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .93em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #dde2e8; padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #f1f4f7; }
+tr:nth-child(even) td { background: #fafbfc; }
+blockquote { border-left: 4px solid #d9822b; background: #fff8f0; margin: 1em 0; padding: .5em 1em; color: #52606d; }
+img { max-width: 100%; border: 1px solid #eef1f4; border-radius: 6px; }
+</style></head>
+<body>
+<h1>6. Übergabe und Wartung</h1>
+<p><a href="../leitfaden-dienste.html">Leitfaden</a> · zurück: <a href="05-kestra.html">5. Dienste kombinieren</a> · weiter: <a href="07-anpassungen.html">7. Anpassungen</a></p>
+<p>T6 übernimmt einen Dienst, wenn das Übergabepaket vollständig ist und der Steckbrief jede Zeile beantwortet. Vor der
+Übergabe steht außerdem fest, wer Updates anstößt.</p>
+<h2>Übergabepaket</h2>
+<ul>
+<li>&#9744; Repo-Link und CI, die getaggte, schlanke Images und das Chart je Version baut</li>
+<li>&#9744; Pfad zur OpenAPI (bei MCP-Diensten zusätzlich <code>tools/list</code>), Anzeigename und Beschreibungstext für Endnutzende</li>
+<li>&#9744; Port-Aufteilung (öffentlich / intern) bzw. Liste auszublendender Pfade</li>
+<li>&#9744; Besondere Header, Content-Types, erwartete Antwortzeiten, gegebenenfalls Job-Endpunkte</li>
+<li>&#9744; Mit b-api: Proxy-Eintrag mit <code>forwardDelegation</code> und <code>delegationScopes</code>, freigegebene Header und Inhaltstypen,
+Rechte am Schlüssel, Route mit Modellen. Ohne b-api: Env für LLM und Auth, Auth-Konzept</li>
+<li>&#9744; Prometheus-Endpunkt, Applikationsmetriken, Alarmregeln</li>
+<li>&#9744; Log-Format, Dienst-ID, Trace-Header</li>
+<li>&#9744; Zustand, Skalierung und ihre Grenzen, kurze Architekturübersicht</li>
+<li>&#9744; Ressourcen gemessen (RAM fest oder elastisch, CPU, Storage), Empfehlung mit Puffer</li>
+<li>&#9744; Datenbankwahl, abschaltbare Komponenten, Bereitstellung großer Daten (Quelle, Volume-Größe)</li>
+<li>&#9744; Updates der Daten (CronJobs, Zeitplan, Laufzeiten) und ihre Überwachung</li>
+<li>&#9744; Env-Variablen mit Vorgaben, Helm-Values, Liste der Secrets, Dockerfile und Compose als Referenz</li>
+<li>&#9744; Mit wem der Dienst spricht (für die NetworkPolicy); angefordert von T6: Namespaces von Ingress-Controller und
+Monitoring</li>
+<li>&#9744; Kosten je Funktion (LLM-Tokens, externe APIs) und Laufzeit je Funktion</li>
+<li>&#9744; Eintrag in der Kompatibilitätsmatrix</li>
+<li>&#9744; Ansprechperson <strong>und Vertretung</strong></li>
+</ul>
+<h2>Steckbrief</h2>
+<p>Eine Seite nach der Vorlage von Team 6, je Zeile eine knappe Angabe mit Status. Die Vorlage wird um diese Zeilen
+ergänzt:</p>
+<table>
+<thead>
+<tr>
+<th>Zeile</th>
+<th>Inhalt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kurzbeschreibung</td>
+<td>was der Dienst kann, in zwei Sätzen (gleich <code>info.description</code>)</td>
+</tr>
+<tr>
+<td>Funktionen</td>
+<td>je Endpunkt Laufzeit (P50/P90) und Kosten je Aufruf</td>
+</tr>
+<tr>
+<td>b-api</td>
+<td>Proxy-Eintrag, <code>forwardDelegation</code> mit <code>delegationScopes</code>, Rechte am Schlüssel, genutzte Route</td>
+</tr>
+<tr>
+<td>Ruft selbst die b-api?</td>
+<td>ja/nein; welche Endpunkte (LLM, edu-sharing, andere Dienste); braucht er eine verifizierte Person?</td>
+</tr>
+<tr>
+<td>Abhängigkeiten</td>
+<td>andere Dienste, externe APIs, Daten (Verweis auf die Kompatibilitätsmatrix)</td>
+</tr>
+<tr>
+<td>Clusterfähigkeit</td>
+<td>was mit mehreren Pods geht, was nicht; <code>Recreate</code> bei RWO-Volume</td>
+</tr>
+<tr>
+<td>Updates und CronJobs</td>
+<td>Zeitplan, Laufzeit, Überwachung</td>
+</tr>
+<tr>
+<td>Ressourcen</td>
+<td>gemessen, Empfehlung Request und Limit, Abweichungen begründet</td>
+</tr>
+<tr>
+<td>Image-Größe</td>
+<td>komprimiert, Anteil von Modellen oder Daten</td>
+</tr>
+<tr>
+<td>Ansprechperson</td>
+<td>mit Vertretung</td>
+</tr>
+</tbody>
+</table>
+<p>Kosten werden gemessen, nicht geschätzt: Die b-api bucht jeden Aufruf je Schlüssel in den Nutzungsdaten. Ein Testlauf
+mit eigenem Schlüssel über typische Aufrufe liefert die Kosten je Funktion. Für Dienste ohne Modell und ohne
+kostenpflichtige Drittdienste genügt „nur Betriebskosten“. Muster: <a href="https:/github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/steckbrief.md">Steckbrief Kompendiale Texte</a>.</p>
+<h2>Kompatibilitätsmatrix</h2>
+<p>Eine gemeinsame Tabelle aller Dienste, je Dienst-ID eine Zeile. Sie beantwortet, welche Dienste nur gemeinsam angeboten
+werden können und welche Rechte ein Nutzer für welchen Dienst braucht.</p>
+<table>
+<thead>
+<tr>
+<th>Dienst-ID</th>
+<th>braucht Dienste</th>
+<th>Rechte am Schlüssel</th>
+<th>Delegations-Scopes</th>
+<th>LLM-Route</th>
+<th>Repository-Bezug</th>
+<th>nur gemeinsam mit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compendious-text-generator</code></td>
+<td>keine</td>
+<td>Recht des Dienstes, LLM</td>
+<td><code>llm</code></td>
+<td><code>kompendium</code> (oder <code>openai/gpt-6-luna</code>)</td>
+<td>Hilfsendpunkt; liest heute direkt mit Gastkonto</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<h2>Wartung und Lebenszyklus</h2>
+<ul>
+<li>&#9744; Vor der Übergabe klären, wer Updates anstößt und umsetzt (Abhängigkeiten, Sicherheitspatches, Modellwechsel).</li>
+<li>&#9744; Modellwechsel über die Route der b-api, nicht über ein neues Image – innerhalb einer Parameterfamilie, mit „Cache
+leeren“.</li>
+<li>&#9744; Changelog mit Hinweisen für den Betrieb je Release.</li>
+<li>&#9744; Prototypen: festhalten, ob und wann über einen dauerhaften Betrieb entschieden wird, mit Aufwand und Kosten.</li>
+<li>&#9744; Im Blick behalten, ob der Dienst verkaufbar ist und ob er bei Kunden ohne WLO-Metadaten oder ohne OpenAI
+funktioniert.</li>
+<li>&#9744; Bei Änderungen an der b-api (wie der Umstellung auf Delegation am 10.11.2026) prüft die Ansprechperson des
+Dienstes, ob Kapitel 7 neue Nachrüstpunkte enthält.</li>
+<li>&#9744; Bibliotheken, die Aufrufe an die b-api kapseln (etwa edu-sharing-python-client), bei solchen Änderungen
+mitprüfen und die genutzte Version im Steckbrief nennen.</li>
+</ul>
+</body></html>
