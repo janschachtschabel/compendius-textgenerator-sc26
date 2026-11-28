@@ -48,7 +48,8 @@ Vorgaben ändert, steht in [betrieb.md](../betrieb.md) unter „Updates“.
 
 ## Alle Variablen
 
-92 Variablen: 87 des Dienstes und 5 von Compose. „Vorgabe“ ist der Wert der Vorlage `.env.example` beziehungsweise von
+95 Variablen: 90 des Dienstes (88 in `.env.example`, dazu `OMP_NUM_THREADS` und `OPENBLAS_NUM_THREADS` im Image) und 5
+von Compose. „Vorgabe“ ist der Wert der Vorlage `.env.example` beziehungsweise von
 `docker-compose.yml`; „Betrieb“ nennt die Empfehlung, wo sie davon abweicht.
 
 ### Zugang und Sicherheit

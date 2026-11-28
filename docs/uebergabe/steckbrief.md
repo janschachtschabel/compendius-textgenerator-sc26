@@ -1,6 +1,6 @@
 # Technischer Service-Steckbrief
 
-[Übergabe](README.md) · Stand 27.11.2026 · Release 2.28.2 · Vorlage „Technischer Service-Steckbrief“ von Team 6.
+[Übergabe](README.md) · Stand 28.11.2026 · Release 2.28.2 · Vorlage „Technischer Service-Steckbrief“ von Team 6.
 Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Dienste](leitfaden-dienste.md).
 
 | | |
@@ -55,7 +55,7 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 | | | Status |
 |---|---|---|
 | Docker-Files | Mehrstufig, `python:3.13-slim`, nicht root, Dateisystem nur lesend | erfüllt |
-| Image-Größe | **577 MB** komprimiert (2.25.1): Modelle 304 MB, Python-Pakete 229 MB, Basis 44 MB · ohne Modelle rund 275 MB (Build-Args `MODEL2VEC_ID=""`, `SPACY_MODEL=""`; Modelle dann per Volume) · API und Updater teilen das Image · Modelle im Image begründet: feste, geprüfte Version je Tag, kein Start, der an einer erreichbaren Modellquelle hängt | entscheiden |
+| Image-Größe | **579 MB** komprimiert (2.28.2; Anteile gemessen an 2.25.1: Modelle 304 MB, Python-Pakete 229 MB, Basis 44 MB) · ohne Modelle rund 275 MB (Build-Args `MODEL2VEC_ID=""`, `SPACY_MODEL=""`; Modelle dann per Volume) · API und Updater teilen das Image · Modelle im Image begründet: feste, geprüfte Version je Tag, kein Start, der an einer erreichbaren Modellquelle hängt | entscheiden |
 | HELM-Chart | [`deploy/helm/compendious-text-generator`](https://github.com/janschachtschabel/compendius-textgenerator-sc26/tree/main/deploy/helm/compendious-text-generator) · je Tag `oci://ghcr.io/janschachtschabel/charts/compendious-text-generator` | erfüllt |
 | Wichtige Values | `image.tag` · `api.resources` · `api.env` (B-API: `B_API_KEY_SOURCE=delegation`, `B_API_ROUTE`) · `api.secrets.existingSecret` · `persistence.*.storageClass` · `networkPolicy.enabled`/`publicFrom`/`internalFrom` · `ingress.hosts` · `updaters.mode` und `*.schedule` · `tracing.otlpEndpoint` | erfüllt |
 | Docker Compose | `docker-compose.yml` für einen Host, dasselbe Image, weiter gepflegt | erfüllt |
@@ -90,7 +90,7 @@ Ausführlich: [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Di
 
 | | | Status |
 |---|---|---|
-| Env-Variablen inklusive Defaults | 88, alle mit Vorgabe ([konfiguration.md](https://github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/konfiguration.md)) | erfüllt |
+| Env-Variablen inklusive Defaults | 90, alle mit Vorgabe: 88 in `.env.example`, dazu `OMP_NUM_THREADS` und `OPENBLAS_NUM_THREADS` im Image ([konfiguration.md](https://github.com/janschachtschabel/compendius-textgenerator-sc26/blob/main/docs/uebergabe/konfiguration.md)) | erfüllt |
 | Benötigte Secrets (ohne Werte) | `API_KEYS`, `ADMIN_TOKEN`, `METRICS_TOKEN`, `EDU_SHARING_USER`, `EDU_SHARING_PASSWORD` · alle optional · `B_API_KEY` nur ohne b-api davor | erfüllt |
 | WLO / edu-sharing | Standardfelder von edu-sharing; Repository nur für `node_id` und Teil 3, sonst Text-Input | erfüllt |
 
