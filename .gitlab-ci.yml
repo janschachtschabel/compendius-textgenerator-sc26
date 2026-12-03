@@ -26,8 +26,10 @@ variables:
   CHART: deploy/helm/$SERVICE
 
 # Ausrollen auf Staging: delete-pod loescht die Pods der API, Kubernetes startet sie mit dem neuen Image des Branch-Tags.
-# Agent und Namespace wie bei der b-api (offene Punkte 7 und 8 der IT); der Job deploy-k8s-staging laeuft erst, wenn
-# die Variable K8S_STAGING_ENABLED auf "true" steht, also wenn die IT den Agenten fuer dieses Projekt freigegeben hat.
+# Agent und Namespace wie bei der b-api (offene Punkte 7 und 8 der IT). Komponente und Job kommen erst hinzu, wenn die
+# Variable K8S_STAGING_ENABLED (CI/CD-Variable des Projekts) auf "true" steht, also wenn die IT den Agenten und die
+# Komponente fuer dieses Projekt freigegeben hat: GitLab loest jedes include beim Anlegen der Pipeline auf, eine noch
+# nicht lesbare Komponente machte sonst jede Pipeline ungueltig (Pipeline #204422, 03.12.2026).
 # Das Muster trifft nur <nameOverride>-<Hash>-<Id>, nicht die Updater (tests/test_helm_chart.py).
 include:
   - component: ${CI_SERVER_FQDN}/edu-sharing/ci-cd-components/kubernetes/delete-pod@main
@@ -36,6 +38,11 @@ include:
       cluster-agent: "edu-sharing/k8s-cicd/k8s-agents:edu-sharing"
       cluster-namespace: "b-api-staging"
       pod-name: "^compendious-text-generator-[0-9a-f]+-[0-9a-z]+$"
+    rules:
+      - if: $K8S_STAGING_ENABLED == "true"
+  - local: .gitlab/deploy-staging.yml
+    rules:
+      - if: $K8S_STAGING_ENABLED == "true"
 
 default:
   # Per Digest gepinnt wie die Basis-Images des Dockerfiles, mit derselben uv-Version wie Dockerfile und GitHub-CI
@@ -239,9 +246,4 @@ chart release:
   extends: [.chart, .release-rules]
 
 # --- deploy ----------------------------------------------------------------------------------------------------------
-# Der Job aus der Komponente delete-pod (deploy-k8s + suffix): nach dem Image des Branches main, nicht abbrechbar
-deploy-k8s-staging:
-  needs: ["image branch"]
-  interruptible: false
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $K8S_STAGING_ENABLED == "true"'
+# Der Job deploy-k8s-staging steht in .gitlab/deploy-staging.yml (siehe include oben)

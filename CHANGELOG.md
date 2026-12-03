@@ -7,6 +7,13 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## Unveröffentlicht
+
+- **GitLab-Pipeline:** Die Komponente `delete-pod` und der Job `deploy-k8s-staging` (jetzt in
+  `.gitlab/deploy-staging.yml`) kommen nur mit `K8S_STAGING_ENABLED=true` hinzu. GitLab löst jedes `include` beim
+  Anlegen der Pipeline auf; solange das Projekt die Komponente nicht lesen darf, war jede Pipeline als ungültig
+  abgelehnt worden (Pipeline #204422 auf 0.0.8).
+
 ## 3.0.0 – 2026-12-03
 
 Neuer Übergabestand (GitLab-Tag 0.0.8) mit dem Chart und der Pipeline nach den Deployment-Vorgaben der IT aus 2.29.0;

@@ -124,8 +124,9 @@ def test_the_names_follow_the_table_of_the_it(ref: dict[str, str], image: str, c
 
 
 def test_delete_pod_rolls_the_api_on_staging_once_the_agent_is_cleared() -> None:
-    [component] = PIPELINE["include"]
-    deploy = job("deploy-k8s-staging")
+    component, local = PIPELINE["include"]
+    staging: dict[str, Any] = yaml.safe_load((ROOT / local["local"]).read_text(encoding="utf-8"))
+    deploy = staging["deploy-k8s-staging"]
 
     assert component["component"].endswith("/edu-sharing/ci-cd-components/kubernetes/delete-pod@main")
     assert component["inputs"]["suffix"] == "-staging"
@@ -133,3 +134,13 @@ def test_delete_pod_rolls_the_api_on_staging_once_the_agent_is_cleared() -> None
     assert deploy["needs"] == ["image branch"] and deploy["interruptible"] is False
     [rule] = deploy["rules"]
     assert '$CI_COMMIT_BRANCH == "main"' in rule["if"] and '$K8S_STAGING_ENABLED == "true"' in rule["if"]
+    assert "deploy-k8s-staging" not in PIPELINE
+
+
+def test_without_the_switch_the_pipeline_never_resolves_the_component() -> None:
+    """GitLab resolves every include when it creates a pipeline, whatever the rules of the jobs say: a component this
+    project may not read yet fails the whole pipeline as invalid YAML (GitLab pipeline #204422, 03.12.2026). The
+    component and the job settings that extend it come in only with K8S_STAGING_ENABLED."""
+    switched = [{"if": '$K8S_STAGING_ENABLED == "true"'}]
+    for entry in PIPELINE["include"]:
+        assert entry["rules"] == switched, entry

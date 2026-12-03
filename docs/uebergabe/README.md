@@ -220,7 +220,7 @@ ohne die Umgebung des Projekts, so wie er in GitLab läuft.
 |---|---|---|
 | test | `ruff`, `mypy`, `dependency-audit`, `alert-rules`, `pytest`, `ui-scripts`, `chart` | in jeder Pipeline; `chart` prüft das Helm-Chart mit `helm lint --strict` und rendert es ohne eigene Values und mit jedem Schalter an |
 | build | `sample archives`, `image branch` oder `image release`, `chart branch` oder `chart release` | erst nach bestandenen Prüfungen. Das Image bauen (BuildKit mit Cache in der Registry, `:buildcache`), prüfen wie auf GitHub mit `scripts/smoke_image.py` (gehärtet wie in Compose, `/health` nennt Commit und Model2Vec, ein Kompendium aus den Beispielarchiven, 422 für ein LLM-Profil ohne LLM, Entitäten, QA-Paare, Prüfansicht, die vier Sidecars) und erst dann pushen. Ein Branch als `:<Branch-Slug>` und Chart `0.0.0-<Branch-Slug>`, ein Tag `vX.Y.Z` als `:X.Y.Z` und Chart `X.Y.Z`; nie ein Commit-SHA als Tag (der Commit steht im Image und in `/health`) |
-| deploy | `deploy-k8s-staging` aus der Komponente `delete-pod` | nach dem Image von `main`: löscht die Pods der API in `b-api-staging`, Kubernetes startet sie mit dem neuen Image desselben Tags (`pullPolicy: Always`). Läuft erst, wenn die Variable `K8S_STAGING_ENABLED` auf `true` steht |
+| deploy | `deploy-k8s-staging` aus der Komponente `delete-pod` | nach dem Image von `main`: löscht die Pods der API in `b-api-staging`, Kubernetes startet sie mit dem neuen Image desselben Tags (`pullPolicy: Always`). Komponente und Job kommen erst hinzu, wenn die CI/CD-Variable `K8S_STAGING_ENABLED` auf `true` steht (`include` mit `rules`, Job in `.gitlab/deploy-staging.yml`): GitLab löst jedes `include` beim Anlegen der Pipeline auf, eine noch nicht freigegebene Komponente machte sonst jede Pipeline ungültig |
 
 - **Wöchentlicher Audit:** Eine geplante Pipeline führt nur `dependency-audit` aus, wie `dependency-audit.yml` auf
   GitHub. Dafür in GitLab unter *Build > Pipeline schedules* einen wöchentlichen Lauf auf `main` anlegen.
@@ -241,7 +241,8 @@ Für das neue GitLab zu klären (offene Punkte der IT in Klammern):
   `image.registry` und `image.repository` leeren und `image.name` auf `compendious-text-generator` setzen.
 - **Ablage der Charts:** Helm-Repository (Nexus) wie die b-api oder OCI, und der Zugang der CI (Punkt 10).
 - **delete-pod:** Freigabe des Agenten `edu-sharing/k8s-cicd/k8s-agents:edu-sharing` für dieses Projekt, Namespace und
-  Auslöser (Punkte 7 und 8); dann `K8S_STAGING_ENABLED=true` setzen. Die Erstinstallation und jede Änderung am Chart
+  Auslöser (Punkte 7 und 8), dazu Lesezugriff auf die Komponente
+  `edu-sharing/ci-cd-components/kubernetes/delete-pod`; dann `K8S_STAGING_ENABLED=true` setzen. Die Erstinstallation und jede Änderung am Chart
   brauchen weiter `helm upgrade`; delete-pod tauscht nur das Image.
 - **Ausgehend vom Runner:** `ghcr.io` (uv), Docker Hub (Python, Node, Prometheus, `moby/buildkit`, `alpine/helm`),
   `pypi.org` und `files.pythonhosted.org` (Pakete), `huggingface.co` (Model2Vec), `github.com` (spaCy-Modell),
