@@ -7,10 +7,11 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
-## Unveröffentlicht
+## 3.0.0 – 2026-12-03
 
-Gebündelte Abhängigkeiten (Dependabot #20, #22, #23, #25); keine neue Einstellung, kein geändertes Verhalten,
-`/openapi.json` byteweise gleich.
+Neuer Übergabestand (GitLab-Tag 0.0.8) mit dem Chart und der Pipeline nach den Deployment-Vorgaben der IT aus 2.29.0;
+gegenüber 2.29.0 nur gebündelte Abhängigkeiten (Dependabot #20, #22, #23, #25): keine neue Einstellung, kein
+geändertes Verhalten, `/openapi.json` byteweise gleich.
 
 - **Python:** fastapi 0.165, uvicorn 0.55, anyio 4.16, pydantic 2.14.4, pydantic-settings 2.16.3, httpx 0.29,
   libzim 4.1, numpy 2.5.5, pyyaml 6.0.4, model2vec 0.11, huggingface-hub 2.5; Werkzeuge ruff 0.17.6, types-pyyaml,
