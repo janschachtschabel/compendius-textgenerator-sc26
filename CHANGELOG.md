@@ -7,6 +7,19 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## Unveröffentlicht
+
+Gebündelte Abhängigkeiten (Dependabot #20, #22, #23, #25); keine neue Einstellung, kein geändertes Verhalten,
+`/openapi.json` byteweise gleich.
+
+- **Python:** fastapi 0.165, uvicorn 0.55, anyio 4.16, pydantic 2.14.4, pydantic-settings 2.16.3, httpx 0.29,
+  libzim 4.1, numpy 2.5.5, pyyaml 6.0.4, model2vec 0.11, huggingface-hub 2.5; Werkzeuge ruff 0.17.6, types-pyyaml,
+  markdown-it-py 4.3, httpx2 2.16.2 (Tests).
+- **Image:** Basis-Image `python:3.13-slim-bookworm` mit neuem Digest (Dependabot-Vorschlag vom 28.11.2026).
+- **CI:** setup-uv 10.4.0, setup-helm 5.1.0, docker/login-action 4.8.0.
+- **Prometheus v3.16.0** in Compose, im GitLab-Job `alert-rules` und in den promtool-Hinweisen (der PR hob nur Compose
+  an; `tests/test_ci_pins.py` verlangt beide gleich).
+
 ## 2.29.0 – 2026-12-03
 
 Helm-Chart und GitLab-Pipeline nach den Deployment-Vorgaben der IT (Stand 02.12.2026, D124); Code, Image und
