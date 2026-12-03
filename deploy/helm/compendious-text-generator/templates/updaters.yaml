@@ -1,15 +1,18 @@
 {{- /*
 Die vier Updater, je nach updaters.mode als CronJob (ein Lauf je Termin, ohne --loop) oder als Deployment mit einem
-Replikat (Schleife mit --loop, wie in Compose). Jeder Updater läuft genau einmal: nie als Container im API-Pod.
+Replikat (Schleife mit --loop, wie in Compose). Jeder Updater läuft genau einmal: nie als Container im API-Pod. Labels
+ohne app (Vorgabe der IT, Kapitel 5), kein Istio-Sidecar: ein Job mit Sidecar endete nicht.
 */}}
 {{- $root := . }}
-{{- $mode := .Values.updaters.mode }}
+{{- $mode := include "kompendium.updaterMode" . }}
 {{- range $key := list "zimUpdater" "lehrplanUpdater" "wikidataUpdater" "gndUpdater" }}
 {{- $u := index $root.Values.updaters $key }}
 {{- if $u.enabled }}
 {{- $name := include "kompendium.updaterName" (dict "root" $root "key" $key) }}
 {{- $component := include "kompendium.updaterKind" $key }}
-{{- $meta := include "kompendium.podMeta" (dict "root" $root "component" $component) | fromYaml }}
+{{- $labels := include "kompendium.updaterLabels" (dict "root" $root "component" $component) }}
+{{- $selector := include "kompendium.updaterSelector" (dict "root" $root "component" $component) }}
+{{- $annotations := include "kompendium.podAnnotations" $root }}
 {{- if eq $mode "cronjob" }}
 ---
 apiVersion: batch/v1
@@ -17,8 +20,7 @@ kind: CronJob
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kompendium.labels" $root | nindent 4 }}
-    app.kubernetes.io/component: {{ $component }}
+    {{- $labels | nindent 4 }}
 spec:
   schedule: {{ $u.schedule | quote }}
   timeZone: {{ $root.Values.updaters.timeZone | quote }}
@@ -30,14 +32,19 @@ spec:
   jobTemplate:
     metadata:
       labels:
-        {{- include "kompendium.labels" $root | nindent 8 }}
-        app.kubernetes.io/component: {{ $component }}
+        {{- $labels | nindent 8 }}
     spec:
       backoffLimit: {{ $root.Values.updaters.cronjob.backoffLimit }}
       activeDeadlineSeconds: {{ $u.activeDeadlineSeconds }}
       template:
         metadata:
-          {{- toYaml $meta | nindent 10 }}
+          labels:
+            {{- $selector | nindent 12 }}
+          annotations:
+            sidecar.istio.io/inject: "false"
+            {{- with $annotations }}
+            {{- . | nindent 12 }}
+            {{- end }}
         spec:
           restartPolicy: Never
           {{- include "kompendium.updaterPodSpec" (dict "root" $root "key" $key "updater" $u "loop" false) | nindent 10 }}
@@ -51,8 +58,7 @@ kind: Job
 metadata:
   name: {{ printf "%s-init-%s" $name (randAlphaNum 5 | lower) }}
   labels:
-    {{- include "kompendium.labels" $root | nindent 4 }}
-    app.kubernetes.io/component: {{ $component }}
+    {{- $labels | nindent 4 }}
   annotations:
     helm.sh/resource-policy: keep
 spec:
@@ -61,7 +67,13 @@ spec:
   ttlSecondsAfterFinished: {{ $root.Values.updaters.initialRun.ttlSecondsAfterFinished }}
   template:
     metadata:
-      {{- toYaml $meta | nindent 6 }}
+      labels:
+        {{- $selector | nindent 8 }}
+      annotations:
+        sidecar.istio.io/inject: "false"
+        {{- with $annotations }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
       restartPolicy: Never
       {{- include "kompendium.updaterPodSpec" (dict "root" $root "key" $key "updater" $u "loop" false) | nindent 6 }}
@@ -73,8 +85,7 @@ kind: Deployment
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kompendium.labels" $root | nindent 4 }}
-    app.kubernetes.io/component: {{ $component }}
+    {{- $labels | nindent 4 }}
 spec:
   # Genau ein Lauf: nie zwei Replikate, auch nicht beim Update
   replicas: 1
@@ -82,17 +93,17 @@ spec:
     type: {{ $root.Values.updaters.deployment.strategy }}
   selector:
     matchLabels:
-      {{- include "kompendium.selectorLabels" $root | nindent 6 }}
-      app.kubernetes.io/component: {{ $component }}
+      {{- $selector | nindent 6 }}
   template:
     metadata:
-      annotations:
-        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
-        {{- with $meta.annotations }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
       labels:
-        {{- toYaml $meta.labels | nindent 8 }}
+        {{- $selector | nindent 8 }}
+      annotations:
+        checksum/configmap-env: {{ include (print $root.Template.BasePath "/configmap-env.yaml") $root | sha256sum | trunc 63 }}
+        sidecar.istio.io/inject: "false"
+        {{- with $annotations }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
       {{- include "kompendium.updaterPodSpec" (dict "root" $root "key" $key "updater" $u "loop" true) | nindent 6 }}
 {{- end }}

@@ -2,15 +2,15 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ include "kompendium.apiName" . }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ include "kompendium.apiName" . }}
+    name: {{ include "edusharing_common_lib.names.name" . }}
   minReplicas: {{ .Values.autoscaling.minReplicas }}
   maxReplicas: {{ .Values.autoscaling.maxReplicas }}
   metrics:

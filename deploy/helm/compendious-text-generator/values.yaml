@@ -1,134 +1,138 @@
-# Values des Charts "Kompendiale Texte", abgeleitet aus docker-compose.yml (D116); Bedeutung und Vorgaben der
-# Umgebungsvariablen: docs/uebergabe/konfiguration.md.
-# Betrieb hinter dem Proxy der b-api (Variante A). Compose bleibt die Alternative für einen einzelnen Host.
+# Values des Charts "Kompendiale Texte" im einheitlichen Aufbau der IT (Deployment-Vorgaben vom 02.12.2026, D124):
+# erst global, dann lokal; die Namen, Labels, das Image und die NetworkPolicy kommen aus der edu-sharing Common Lib.
+# Ohne eigene Values ausrollbar: kein Pflichtwert, kein Secret als Voraussetzung, Ingress, NetworkPolicy, Monitoring
+# und Autoscaling aus. Bedeutung und Vorgaben der Umgebungsvariablen: docs/uebergabe/konfiguration.md.
 
-## @section Allgemein
+## @section Global (von einem Eltern-Chart geerbt)
 
-## @param nameOverride Ersetzt den Chart-Namen in den Namen der Ressourcen
-nameOverride: ""
-## @param fullnameOverride Ersetzt den ganzen Namen (Release und Chart)
-fullnameOverride: ""
+global:
+  ## @param global.annotations Annotationen an jedem Pod aller Charts
+  annotations: {}
+  cluster:
+    cert:
+      ## @param global.cluster.cert.annotations Annotationen am Ingress für die Zertifikate
+      annotations: {}
+    ingress:
+      ## @param global.cluster.ingress.ingressClassName IngressClass
+      ingressClassName: nginx
+    istio:
+      ## @param global.cluster.istio.enabled Istio statt Ingress: der Ingress entfällt, die API-Pods bekommen den Sidecar (die Updater nie: ein Job endete sonst nicht)
+      enabled: false
+    networkPolicy:
+      ## @param global.cluster.networkPolicy.enabled NetworkPolicies aller Charts rendern
+      enabled: false
+      ## @param global.cluster.networkPolicy.strict Leere networkPolicy.clients: niemand statt des ganzen Namespace
+      strict: false
+      ## @param global.cluster.networkPolicy.extraIngress Zusätzliche Eingangsregeln für alle Charts (NetworkPolicyIngressRule-Liste)
+      extraIngress: []
+    storage:
+      data:
+        ## @param global.cluster.storage.data.spec Teil der PVC-Spec für beide Volumes, etwa { storageClassName: cephfs }; persistence.* geht vor
+        spec: {}
+  image:
+    ## @param global.image.pullPolicy Pull-Policy aller Container; Always zieht beim Neustart das neue Image desselben Branch-Tags (delete-pod)
+    pullPolicy: Always
+    ## @param global.image.pullSecrets Secrets für eine private Registry, z. B. [{ name: registry-pull }]
+    pullSecrets: []
+    ## @param global.image.registry Registry; image.registry geht vor
+    registry: docker.edu-sharing.com
+    ## @param global.image.repository Pfad unter der Registry; image.repository geht vor
+    repository: community
+  metrics:
+    rules:
+      ## @param global.metrics.rules.enabled PrometheusRule rendern (nur, wenn der Cluster monitoring.coreos.com/v1 kennt)
+      enabled: false
+    scrape:
+      ## @param global.metrics.scrape.interval Abfrageintervall des ServiceMonitors
+      interval: 60s
+      ## @param global.metrics.scrape.timeout Zeitlimit je Abfrage
+      timeout: 60s
+    servicemonitor:
+      ## @param global.metrics.servicemonitor.enabled ServiceMonitor rendern (nur, wenn der Cluster monitoring.coreos.com/v1 kennt)
+      enabled: false
+  ## @param global.security Wird in podSecurityContext gemischt (podSecurityContext geht vor)
+  security: {}
 
-## @section Image
+## @section Name und Image
+
+## @param nameOverride Name aller Objekte (= Dienst-ID); die Updater heißen <nameOverride>-zim-updater usw.
+nameOverride: compendious-text-generator
 
 image:
-  ## @param image.repository Image der API und der Updater (ein Image für alle Container)
-  repository: ghcr.io/janschachtschabel/compendius-textgenerator-sc26
-  ## @param image.tag Tag des Images; leer: appVersion des Charts, also die Version, zu der dieses Chart gehört. In Produktion nie latest
+  # Bis die GitLab-Pipeline nach docker.edu-sharing.com/community/compendious-text-generator schiebt (offener Punkt 11
+  # der IT), kommt das Image von GHCR. Danach image.registry und image.repository leeren und image.name auf
+  # compendious-text-generator setzen.
+  ## @param image.registry Registry dieses Charts; leer: global.image.registry
+  registry: ghcr.io
+  ## @param image.repository Pfad unter der Registry; leer: global.image.repository
+  repository: janschachtschabel
+  ## @param image.name Name des Images der API und der Updater (ein Image für alle Container)
+  name: compendius-textgenerator-sc26
+  ## @param image.tag Tag; leer: appVersion des Charts (Release X.Y.Z oder im Branch-Chart der Branch-Slug)
   tag: ""
-  ## @param image.digest Digest (sha256:...), geht dem Tag vor, wenn gesetzt
-  digest: ""
-  ## @param image.pullPolicy Pull-Policy
-  pullPolicy: IfNotPresent
-
-## @param imagePullSecrets Secrets für eine private Registry, z. B. [{ name: ghcr-pull }]; das Paket auf GHCR ist öffentlich
-imagePullSecrets: []
-
-## @section Gemeinsame Umgebung
-
-## @param env Für alle Container (API und Updater), wie in Compose die gemeinsame .env; jeder Schlüssel wird zur Umgebungsvariable gleichen Namens. Keine Geheimnisse hier (siehe api.secrets). ZIM_DIR und STATE_DIR setzt das Chart aus persistence.*.mountPath
-env:
-  LOG_FORMAT: json
-  LOG_LEVEL: INFO
-  ZIM_PROFILE: standard
-
-## @section Pod-Einstellungen für alle Workloads
-
-## @param enableServiceLinks Kubernetes-Variablen je Service im Namespace. Ein Service namens internal oder public setzte sonst INTERNAL_PORT=tcp://... in jeden Pod; die Updater nennen die Ports nicht selbst und starteten nicht (Audit 2026-10-15, C8)
-enableServiceLinks: false
-## @param automountServiceAccountToken Kein Pod spricht mit der Kubernetes-API
-automountServiceAccountToken: false
-## @param serviceAccountName Service-Account der Pods; leer: default des Namespace
-serviceAccountName: ""
-## @param podAnnotations Annotationen an jedem Pod
-podAnnotations: {}
-## @param podLabels Labels an jedem Pod
-podLabels: {}
-## @param nodeSelector nodeSelector für jeden Pod
-nodeSelector: {}
-## @param tolerations Tolerations für jeden Pod
-tolerations: []
-## @param affinity Affinity für jeden Pod
-affinity: {}
-
-## @param podSecurityContext Wie docker-compose.yml: kein root; Pod Security Standard "restricted"
-podSecurityContext:
-  runAsUser: 10001
-  runAsGroup: 10001
-  runAsNonRoot: true
-  # PVCs übernehmen das chown des Images nicht: ohne fsGroup schreiben die Updater nicht.
-  fsGroup: 10001
-  fsGroupChangePolicy: OnRootMismatch
-  # Viele NFS- und CephFS-Treiber übergehen fsGroup (CSIDriver fsGroupPolicy: None): dann legt der Provisioner die
-  # Volumes mit uid/gid 10001 an, oder ein Init-Container (root, nur dafür) macht einmal chown -R 10001:10001.
-  seccompProfile:
-    type: RuntimeDefault
-
-## @param containerSecurityContext Nur lesendes Wurzeldateisystem, keine Capabilities; gilt für die API und die Updater
-containerSecurityContext:
-  readOnlyRootFilesystem: true
-  allowPrivilegeEscalation: false
-  capabilities:
-    drop: [ALL]
 
 ## @section API
 
-api:
-  ## @param api.replicaCount Pods der API; mehr als einer: zim und state als ReadWriteMany, Updater je genau einmal (anforderungen.md, 5.1). Ohne Wirkung mit autoscaling.enabled
-  replicaCount: 1
-  ## @param api.port Die API, über den Ingress (PUBLIC_PORT, D111); das Chart setzt PUBLIC_PORT daraus
-  port: 8000
-  ## @param api.internalPort Proben, /metrics, Stand (INTERNAL_PORT, D110); kein Ingress, nur im Cluster. Das Chart setzt INTERNAL_PORT daraus; 0 (alles auf PUBLIC_PORT) lässt es nicht zu
-  internalPort: 9000
-  ## @param api.strategy Strategie des Deployments; leer: RollingUpdate von Kubernetes
-  strategy: {}
-  ## @param api.resources Gemessen 16.10.2026 mit zwei Workern, mit Reserve (docs/uebergabe/README.md, Ressourcen); je weiterem Worker (WEB_CONCURRENCY) rund 2 GiB mehr. ephemeral-storage: das emptyDir /tmp
-  resources:
-    requests:
-      cpu: "2"
-      memory: 5Gi
-      ephemeral-storage: 2Gi
-    limits:
-      cpu: "4"
-      memory: 6Gi
-      ephemeral-storage: 3Gi
-  ## @param api.tmpEmptyDir.mountPath Die API schreibt dorthin Metrikdateien, ihre Log-Konfiguration (app/serve.py), mit WLO_CACHE_PATH den Repository-Cache und mit INDEX_COPY_DIR die Kopien der Indexe
-  ## @param api.tmpEmptyDir.sizeLimit Indexe bis ~1 GB (die vorige Fassung bleibt bis zur nächsten); auf Platte, nicht im RAM
-  tmpEmptyDir:
-    mountPath: /tmp
-    sizeLimit: 2Gi
-  # Am internen Port des Pods; am Port 8000 antworten die Pfade mit 404. Der Start dauert 22 bis 31 s; die Startprobe
-  # fragt alle 5 s, bis zu 600 s. /health liest in den Threads der Überwachung (app/api/system_threads.py): unter Last
-  # großzügig, damit kein beschäftigter Pod neu startet. Beim ersten Start bleibt /ready 503, bis der ZIM-Updater die
-  # Pflichtarchive geladen hat (rund 19 GB): helm --wait läuft dann ab; den ersten Start ohne --wait oder mit langer
-  # --timeout.
-  probes:
-    ## @param api.probes.startup Startprobe auf /health am Port internal
-    startup:
-      httpGet: { path: /health, port: internal }
-      periodSeconds: 5
-      failureThreshold: 120
-      timeoutSeconds: 5
-    ## @param api.probes.readiness Readiness auf /ready am Port internal (503 ohne Pflichtarchive)
-    readiness:
-      httpGet: { path: /ready, port: internal }
-      periodSeconds: 10
-      timeoutSeconds: 5
-    ## @param api.probes.liveness Liveness auf /health am Port internal
-    liveness:
-      httpGet: { path: /health, port: internal }
-      periodSeconds: 30
-      timeoutSeconds: 10
-      failureThreshold: 5
-  ## @param api.lifecycle Die Endpunkte des Service folgen dem SIGTERM verzögert: erst warten, dann schließen
-  lifecycle:
-    preStop:
-      exec:
-        command: [sleep, "10"]
-  ## @param api.terminationGracePeriodSeconds Laufende Anfragen enden, bevor der Pod geht (wie API_STOP_GRACE_PERIOD in Compose); mit REQUEST_TIMEOUT_S über 600 s anheben
-  terminationGracePeriodSeconds: 630
-  ## @param api.env Nur für die API, in einer eigenen ConfigMap; PUBLIC_PORT, INTERNAL_PORT und TEMPLATES_DIR setzt das Chart
+## @param replicaCount Pods der API; mehr als einer: zim und state als ReadWriteMany, Updater je genau einmal (anforderungen.md, 5.1). Ohne Wirkung mit autoscaling.enabled
+replicaCount: 1
+
+service:
+  port:
+    api:
+      ## @param service.port.api.internal Container-Port der API (PUBLIC_PORT, D111)
+      internal: 8000
+      ## @param service.port.api.external Service-Port der API; nur er steht im Ingress
+      external: 8000
+    ## @param service.port.management Container- und Service-Port für /health, /ready, /metrics und den Stand (INTERNAL_PORT, D110); nie im Ingress. Muss sich von service.port.api.internal unterscheiden
+    management: 9000
+
+## @param strategy Strategie des Deployments der API; leer: RollingUpdate von Kubernetes
+strategy: {}
+
+## @param resources Gemessen 16.10.2026 mit zwei Workern, mit Reserve (docs/uebergabe/README.md, Ressourcen); je weiterem Worker (WEB_CONCURRENCY) rund 2 GiB mehr. ephemeral-storage: das emptyDir /tmp
+resources:
+  requests:
+    cpu: "2"
+    memory: 5Gi
+    ephemeral-storage: 2Gi
+  limits:
+    cpu: "4"
+    memory: 6Gi
+    ephemeral-storage: 3Gi
+
+# Alle Proben am Port management; am API-Port antworten die Pfade mit 404. Der Start dauert 22 bis 31 s; die Startprobe
+# fragt alle 5 s, bis zu 600 s. /health liest in den Threads der Überwachung (app/api/system_threads.py): unter Last
+# großzügig, damit kein beschäftigter Pod neu startet. Beim ersten Start bleibt /ready 503, bis der ZIM-Updater die
+# Pflichtarchive geladen hat (rund 19 GB): helm --wait läuft dann ab; den ersten Start ohne --wait oder mit langer
+# --timeout.
+## @param startupProbe Zeiten der Startprobe auf /health
+startupProbe: { periodSeconds: 5, failureThreshold: 120, timeoutSeconds: 5 }
+## @param readinessProbe Zeiten der Readiness auf /ready (503 ohne Pflichtarchive)
+readinessProbe: { periodSeconds: 10, timeoutSeconds: 5 }
+## @param livenessProbe Zeiten der Liveness auf /health
+livenessProbe: { periodSeconds: 30, timeoutSeconds: 10, failureThreshold: 5 }
+
+## @param terminationGracePeriod Laufende Anfragen enden, bevor der Pod geht (wie API_STOP_GRACE_PERIOD in Compose); mit REQUEST_TIMEOUT_S über 600 s anheben
+terminationGracePeriod: 630
+## @param preStopSleepSeconds Die Endpunkte des Service folgen dem SIGTERM verzögert: erst warten, dann schließen
+preStopSleepSeconds: 10
+
+## @param tmpEmptyDir.mountPath Die API schreibt dorthin Metrikdateien, ihre Log-Konfiguration (app/serve.py), mit WLO_CACHE_PATH den Repository-Cache und mit INDEX_COPY_DIR die Kopien der Indexe
+## @param tmpEmptyDir.sizeLimit Indexe bis ~1 GB (die vorige Fassung bleibt bis zur nächsten); auf Platte, nicht im RAM
+tmpEmptyDir:
+  mountPath: /tmp
+  sizeLimit: 2Gi
+
+## @section Konfiguration (Umgebungsvariablen)
+
+config:
+  ## @param config.env Für alle Container (API und Updater), wie in Compose die gemeinsame .env; jeder Schlüssel wird zur Variable gleichen Namens. Keine Geheimnisse hier. ZIM_DIR und STATE_DIR setzt das Chart aus persistence.*.mountPath
   env:
+    LOG_FORMAT: json
+    LOG_LEVEL: INFO
+    ZIM_PROFILE: standard
+  ## @param config.apiEnv Nur für die API; PUBLIC_PORT, INTERNAL_PORT, OTEL_* und TEMPLATES_DIR setzt das Chart
+  apiEnv:
     WEB_CONCURRENCY: "2"
     OMP_NUM_THREADS: "1"         # numpy/BLAS je Worker ein Thread, wie im Image (M93, D121); WEB_CONCURRENCY x 2 GiB passt ins Limit
     OPENBLAS_NUM_THREADS: "1"
@@ -144,23 +148,88 @@ api:
     INDEX_COPY_DIR: /tmp/indexes        # je Pod eine lokale Kopie von lehrplan.db, wikidata.db, gnd.db (D113)
     API_DOCS_ENABLED: "true"     # /openapi.json für die b-api und den Produktkatalog
     EDU_SHARING_BASE_URL: https://redaktion.openeduhub.net/edu-sharing/rest
-    # Leer folgt die b-api dem Repository (redaktion -> b-api.prod, staging -> b-api.staging). Sie muss die Instanz
-    # sein, deren Proxy die Tokens ausstellt: ein Token der Staging-b-api gegen die Produktion gibt 401, und jede
-    # Anfrage fiele still auf llm-free zurück (D106).
-    B_API_BASE_URL: https://b-api.prod.openeduhub.net
-  ## @param api.extraEnv Weitere Variablen der API als EnvVar-Liste (z. B. mit valueFrom)
+    # Die b-api im selben Namespace (Annahme der IT, offener Punkt 3), im Cluster ohne Umweg über den Ingress. Sie muss
+    # die Instanz sein, deren Proxy die Tokens ausstellt: ein Token der Staging-b-api gegen die Produktion gibt 401,
+    # und jede Anfrage fiele still auf llm-free zurück (D106). In einem anderen Namespace:
+    # https://b-api.prod.openeduhub.net (oder die Staging-Adresse passend zu EDU_SHARING_BASE_URL).
+    B_API_BASE_URL: http://bildungs-api:8080
+  ## @param config.extraEnv Weitere Variablen der API als EnvVar-Liste (z. B. mit valueFrom)
   extraEnv: []
-  secrets:
-    ## @param api.secrets.existingSecret Secret mit den Schlüsseln unten, angelegt außerhalb des Charts (nie in den Values); leer: keine Geheimnisse
-    existingSecret: kompendium-secrets
-    ## @param api.secrets.keys Je Schlüssel eine Variable per secretKeyRef mit optional: true. Ein gesetztes Token braucht mindestens 16 Zeichen (openssl rand -hex 32), sonst startet der Container nicht
-    keys:
-      # B_API_KEY nur ohne b-api davor (B_API_KEY_SOURCE=env); mit delegation bleibt er unbenutzt (D117)
-      - API_KEYS                 # hinter dem Proxy der b-api leer lassen
-      - ADMIN_TOKEN              # leer lassen: die Admin-Pfade schreiben auf die Volumes, die die API hier nur liest
-      - METRICS_TOKEN            # empfohlen auch im Cluster (betrieb.md); dann auch im serviceMonitor
-      - EDU_SHARING_USER         # nur, wenn der Dienst allein über die b-api erreichbar ist (konfiguration.md)
-      - EDU_SHARING_PASSWORD
+  ## @param config.existingSecret Secret, angelegt außerhalb des Charts, dessen Schlüssel die API als Variablen bekommt (envFrom, optional): API_KEYS (hinter der b-api leer), ADMIN_TOKEN (leer lassen: die Admin-Pfade schreiben auf Volumes, die die API nur liest), METRICS_TOKEN, EDU_SHARING_USER, EDU_SHARING_PASSWORD. Ein gesetztes Token braucht mindestens 16 Zeichen, sonst startet der Container nicht. Leer: keine Geheimnisse
+  existingSecret: ""
+  tracing:
+    ## @param config.tracing.serviceName Name im Feld service jeder Logzeile und in den Spans (OTEL_SERVICE_NAME, D115)
+    serviceName: compendious-text-generator
+    ## @param config.tracing.otlpEndpoint Sammler der Spans über OTLP/HTTP, etwa http://jaeger-collector.observability:4318 (OTEL_EXPORTER_OTLP_ENDPOINT); leer: keine Spans nach außen
+    otlpEndpoint: ""
+  metrics:
+    ## @param config.metrics.path Pfad der Metriken am Port management
+    path: /metrics
+    ## @param config.metrics.jobName Name des Jobs in Prometheus: die Regeln fragen up{job="kompendium"}; sonst hieße er wie der Service, und KompendiumDown schwiege
+    jobName: kompendium
+    bearerToken:
+      ## @param config.metrics.bearerToken.enabled METRICS_TOKEN als Authorization: Bearer, wenn ein Secret genannt ist
+      enabled: true
+      ## @param config.metrics.bearerToken.secretName Secret mit dem Token; leer: config.existingSecret; beide leer: ohne Token
+      secretName: ""
+      ## @param config.metrics.bearerToken.key Schlüssel im Secret
+      key: METRICS_TOKEN
+    # Die Regeln stehen in files/alerts.yml (Kopie von monitoring/alerts.yml). Je Regel lässt sich hier unter ihrem
+    # Namen enabled, for und labels überschreiben, etwa:
+    #   KompendiumSlowCompendia: { for: 30m, labels: { severity: info } }
+    #   KompendiumBApiDown: { enabled: false }
+    # labels werden in die Labels der Regel gemischt. KompendiumUpdaterRunFailed gibt es nur in updaters.mode cronjob
+    # (aus kube-state-metrics).
+    ## @param config.metrics.rules Überschreibungen je Regel (enabled, for, labels)
+    rules:
+      KompendiumUpdaterRunFailed:
+        enabled: true
+        for: 9h                  # länger als der längste Lauf (activeDeadlineSeconds des ZIM-Updaters, 8 h)
+        labels:
+          severity: warning
+    # Die Lebenszeichen-Alarme (*Silent) erwarten eine Schleife, die stündlich ein Lebenszeichen schreibt; ein CronJob
+    # schreibt keines, sie meldeten in mode cronjob ständig. Dort fallen sie weg; einen gescheiterten oder hängenden
+    # Lauf meldet stattdessen KompendiumUpdaterRunFailed, einen ausbleibenden die Stale-Alarme.
+    ## @param config.metrics.cronJobDroppedAlerts In updaters.mode cronjob ausgelassene Regeln
+    cronJobDroppedAlerts:
+      - KompendiumZimSyncSilent
+      - KompendiumLehrplanHarvestSilent
+      - KompendiumWikidataSyncSilent
+      - KompendiumGndSyncSilent
+
+## @section Pods
+
+## @param podAnnotations Annotationen an jedem Pod (mit global.annotations gemischt)
+podAnnotations: {}
+## @param nodeAffinity nodeAffinity jedes Pods
+nodeAffinity: {}
+## @param tolerations Tolerations jedes Pods
+tolerations: []
+## @param enableServiceLinks Kubernetes-Variablen je Service im Namespace. Ein Service namens internal oder public setzte sonst INTERNAL_PORT=tcp://... in jeden Pod; die Updater nennen die Ports nicht selbst und starteten nicht (Audit 2026-10-15, C8)
+enableServiceLinks: false
+## @param automountServiceAccountToken Kein Pod spricht mit der Kubernetes-API
+automountServiceAccountToken: false
+
+# Abweichung von der Vorgabe 1000: das Image legt seinen Nutzer mit uid/gid 10001 an (Dockerfile).
+## @param podSecurityContext Kein root; Pod Security Standard "restricted"
+podSecurityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  runAsNonRoot: true
+  # PVCs übernehmen das chown des Images nicht: ohne fsGroup schreiben die Updater nicht.
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  # Viele NFS- und CephFS-Treiber übergehen fsGroup (CSIDriver fsGroupPolicy: None): dann legt der Provisioner die
+  # Volumes mit uid/gid 10001 an, oder ein Init-Container (root, nur dafür) macht einmal chown -R 10001:10001.
+  seccompProfile:
+    type: RuntimeDefault
+## @param securityContext Nur lesendes Wurzeldateisystem, keine Capabilities; gilt für die API und die Updater
+securityContext:
+  runAsUser: 10001
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
 
 ## @section Autoscaling der API
 
@@ -178,19 +247,21 @@ autoscaling:
 
 ## @section Updater
 
-# Die Updater nutzen dasselbe Image mit eigenem Befehl, ohne Secrets, und jeder läuft genau einmal. Zwei Betriebsarten:
+# Die Updater nutzen dasselbe Image mit eigenem Befehl, ohne Secrets, und jeder läuft genau einmal. Ihre Pods tragen
+# app.kubernetes.io/name, aber nicht app (Vorgabe der IT): so sind sie keine Endpunkte des Service, und die
+# NetworkPolicy der API wählt sie nicht. Zwei Betriebsarten:
 #   cronjob     (Vorgabe) ein CronJob je Updater, der den Befehl einmal ausführt (ohne --loop) und endet. Die Läufe
 #               liegen nachts und versetzt, damit sie sich nicht überlagern. Nach der Installation startet je Updater
 #               ein einmaliger Job, damit die Daten nicht bis zum ersten Termin fehlen (updaters.initialRun).
-#   deployment  wie bisher und wie in Compose: je Updater ein Deployment mit einem Replikat, Strategie Recreate, das
-#               den Befehl mit --loop dauerhaft laufen lässt (Intervalle ZIM_SYNC_INTERVAL 30d,
-#               LEHRPLAN_CHECK_INTERVAL 7d, WIKIDATA_CHECK_INTERVAL 1d, GND_CHECK_INTERVAL 1d).
+#   deployment  wie in Compose: je Updater ein Deployment mit einem Replikat, Strategie Recreate, das den Befehl mit
+#               --loop dauerhaft laufen lässt (Intervalle ZIM_SYNC_INTERVAL 30d, LEHRPLAN_CHECK_INTERVAL 7d,
+#               WIKIDATA_CHECK_INTERVAL 1d, GND_CHECK_INTERVAL 1d).
 updaters:
-  ## @param updaters.mode cronjob (Vorgabe) oder deployment
+  ## @param updaters.mode cronjob (Vorgabe) oder deployment; jeder andere Wert gilt als cronjob
   mode: cronjob
   ## @param updaters.timeZone Zeitzone der Zeitpläne (CronJob.spec.timeZone)
   timeZone: Europe/Berlin
-  ## @param updaters.env Variablen für alle Updater zusätzlich zu env
+  ## @param updaters.env Variablen für alle Updater zusätzlich zu config.env
   env: {}
   # Ressourcen: im Leerlauf je rund 108 MiB gemessen, beim Bau der Indexe nicht. Ein OOMKill mitten im Bau lässt die
   # Sperrdatei liegen, der nächste Lauf übernimmt sie erst nach 1 h (ZIM), 3 h (Indexe) oder 4 h (Harvest): die
@@ -321,14 +392,15 @@ updaters:
 ## @section Volumes
 
 # Nur die Updater schreiben; die API hängt zim und state nur lesend ein (D113). ReadWriteMany (NFSv4.1 oder CephFS)
-# mit synchronen Uhren (NTP), weil die Updater ihre Sperrdateien nach dem Alter beurteilen.
+# mit synchronen Uhren (NTP), weil die Updater ihre Sperrdateien nach dem Alter beurteilen. Die Spec jedes PVC ergänzt
+# global.cluster.storage.data.spec (etwa storageClassName); die Werte hier gehen vor.
 persistence:
   zim:
     ## @param persistence.zim.create PVC anlegen; false mit existingClaim
     create: true
     ## @param persistence.zim.existingClaim Vorhandener PVC; geht create vor
     existingClaim: ""
-    ## @param persistence.zim.storageClass StorageClass; leer: die Vorgabe des Clusters, "-": keine (statisch gebundenes PV)
+    ## @param persistence.zim.storageClass StorageClass; leer: global.cluster.storage.data.spec oder die Vorgabe des Clusters, "-": keine (statisch gebundenes PV)
     storageClass: ""
     ## @param persistence.zim.accessModes ReadWriteMany: API-Pods und Updater auf verschiedenen Nodes
     accessModes: [ReadWriteMany]
@@ -345,7 +417,7 @@ persistence:
     create: true
     ## @param persistence.state.existingClaim Vorhandener PVC; geht create vor
     existingClaim: ""
-    ## @param persistence.state.storageClass StorageClass; leer: die Vorgabe des Clusters, "-": keine
+    ## @param persistence.state.storageClass StorageClass; leer: global.cluster.storage.data.spec oder die Vorgabe des Clusters, "-": keine
     storageClass: ""
     ## @param persistence.state.accessModes ReadWriteMany: API-Pods und Updater auf verschiedenen Nodes
     accessModes: [ReadWriteMany]
@@ -374,39 +446,25 @@ templates:
   ## @param templates.files Templates als Dateiname -> JSON-Text; nicht leer: das Chart legt die ConfigMap selbst an (templates.configMap leer lassen)
   files: {}
 
-## @section Service
-
-service:
-  ## @param service.type Typ des Service
-  type: ClusterIP
-  ## @param service.annotations Annotationen am Service
-  annotations: {}
-  ## @param service.labels Weitere Labels am Service
-  labels: {}
-  # Zwei Ports: http (api.port) für die API, internal (api.internalPort) für Proben, /metrics und Stand. Der Ingress
-  # nennt immer nur http.
-
 ## @section Ingress
 
+# Aus (Vorgabe der IT): die b-api ruft den Dienst im Cluster über den Service, zum Testen genügt
+#   kubectl -n <namespace> port-forward svc/compendious-text-generator 8000:8000
 ingress:
-  ## @param ingress.enabled Ingress anlegen. Variante A: nur der Proxy der b-api darf den Dienst erreichen (internes Ingress oder NetworkPolicy), denn API_KEYS ist leer und der Dienst prüft den Schlüssel nicht selbst. Ruft die b-api den Service direkt (Port 8000), entfällt der Ingress
+  ## @param ingress.enabled Ingress rendern (nicht mit global.cluster.istio.enabled). Nur der Proxy der b-api darf den Dienst erreichen, denn API_KEYS ist leer und der Dienst prüft keinen Schlüssel selbst
   enabled: false
-  ## @param ingress.className IngressClass
-  className: ""
-  ## @param ingress.annotations ingress-nginx: Vorgabe 1m und 60 s
+  ## @param ingress.annotations ingress-nginx: Vorgabe 1m und 60 s (mit global.cluster.cert.annotations gemischt)
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 13m        # existing_markdown bis 13 MB je Anfrage (README.md)
     nginx.ingress.kubernetes.io/proxy-read-timeout: "330"   # REQUEST_TIMEOUT_S 300 plus Puffer; academiccloud: 630
     nginx.ingress.kubernetes.io/proxy-send-timeout: "330"
-  ## @param ingress.hosts Hostnamen; jeder bekommt alle paths
+  ## @param ingress.hosts Hostnamen, etwa kompendium.example.org; leer: eine Regel ohne Host
   hosts: []
-  #  - kompendium.example.org
   ## @param ingress.tls TLS wie im Ingress, z. B. [{ secretName: kompendium-tls, hosts: [kompendium.example.org] }]
   tls: []
   # Freigegeben nur die öffentlichen Pfade (betrieb.md, Erreichbarkeit); intern bleiben Proben, /metrics, die
   # Statusendpunkte und alle Admin-Pfade. Ein Ingress (networking.k8s.io/v1) kennt nur Pfade; die Methoden je Pfad
-  # sind Absicht, keine Regel. Wer sie erzwingen will, braucht ein Gateway (HTTPRoute mit method) oder Regeln des
-  # Controllers. Jeder Pfad geht an den Service-Port http (api.port), nie an internal.
+  # sind Absicht, keine Regel. Jeder Pfad geht an service.port.api.external, nie an management.
   ## @param ingress.paths Öffentliche Pfade (pathType Vorgabe Prefix)
   paths:
     - { path: /api/v2/compendium, methods: [POST] }
@@ -422,106 +480,22 @@ ingress:
     - { path: /docs, methods: [GET] }
     - { path: /redoc, methods: [GET] }
 
-## @section NetworkPolicy
+## @section NetworkPolicy (Helper der Common Lib, nur eingehend)
 
-# Variante A: Port 8000 nur für den Proxy der b-api, Port 9000 nur für Prometheus (die Proben des Kubelets lassen die
-# üblichen CNIs ohnehin zu). Die Selektoren hängen vom Cluster ab. Ruft die b-api den Service direkt, genügt ihr
-# Namespace; geht sie über den Ingress, kommt der Verkehr aus dem Namespace des Ingress-Controllers: diesen in
-# publicFrom nennen. Ein leeres publicFrom oder internalFrom sperrt den Port ganz.
+# Port api für networkPolicy.clients (und den Ingress-Controller, wenn ingress.enabled), Port management für
+# Prometheus (Namespace cattle-monitoring-system, global.cluster.networkPolicy.prometheus). Nur derselbe Namespace;
+# die b-api in einem anderen Namespace per extraIngress:
+#   extraIngress:
+#     - from:
+#         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: b-api } }
+#           podSelector: { matchLabels: { app.kubernetes.io/name: bildungs-api } }
+#       ports: [{ protocol: TCP, port: api }]
+# Ausgehende Regeln gibt es nicht (offener Punkt 5 der IT). Die Updater nehmen keine Verbindungen an; die Policy wählt
+# nur die Pods der API.
 networkPolicy:
-  ## @param networkPolicy.enabled Je Workload eine NetworkPolicy (API und jeder Updater). Aus, bis die Plattform die Namespaces von b-api, Ingress und Monitoring nennt; die Peers unten sind ein Beispiel (D120)
-  enabled: false
-  ## @param networkPolicy.publicFrom Wer Port http (8000) erreichen darf (NetworkPolicyPeer-Liste)
-  publicFrom:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: b-api
-  ## @param networkPolicy.internalFrom Wer Port internal (9000) erreichen darf
-  internalFrom:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: monitoring
-  ## @param networkPolicy.dns Ziel der DNS-Anfragen (UDP und TCP 53), für jeden Workload erlaubt
-  dns:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: kube-system
-      podSelector:
-        matchLabels:
-          k8s-app: kube-dns
-  # Ausgehend je Workload (docs/uebergabe/README.md, Netz), jeweils eine Liste von NetworkPolicyEgressRule. Eine
-  # NetworkPolicy kennt keine Hostnamen: ohne FQDN-Regeln (Cilium, Calico Enterprise, ein Egress-Proxy) bleibt Port
-  # 443 offen. Wer die Adressen kennt, ersetzt die Regel durch ipBlock-Ziele; eine leere Liste lässt nur DNS zu.
-  egress:
-    ## @param networkPolicy.egress.api b-api (B_API_BASE_URL) und edu-sharing (EDU_SHARING_BASE_URL)
-    api:
-      - ports: [{ port: 443, protocol: TCP }]
-    ## @param networkPolicy.egress.zimUpdater opds.library.kiwix.org, download.kiwix.org und seine wechselnden Spiegel (geprüft per SHA-256)
-    zimUpdater:
-      - ports: [{ port: 443, protocol: TCP }]
-    ## @param networkPolicy.egress.lehrplanUpdater MEM-SPARQL-Endpunkt (LEHRPLAN_ENDPOINT, sparql.mem.edufeed.org)
-    lehrplanUpdater:
-      - ports: [{ port: 443, protocol: TCP }]
-    ## @param networkPolicy.egress.wikidataUpdater dumps.wikimedia.org
-    wikidataUpdater:
-      - ports: [{ port: 443, protocol: TCP }]
-    ## @param networkPolicy.egress.gndUpdater data.dnb.de
-    gndUpdater:
-      - ports: [{ port: 443, protocol: TCP }]
-
-## @section Tracing (B3 mit OpenTelemetry, D115)
-
-# Der Dienst liest B3 und W3C, legt ohne Spur eine an und nennt trace_id und span_id in jeder JSON-Logzeile; Spans
-# verlassen ihn nur mit otlpEndpoint. Die NetworkPolicy der API öffnet dann den Port des Sammlers.
-tracing:
-  ## @param tracing.serviceName Name im Feld service jeder Logzeile und in den Spans (OTEL_SERVICE_NAME)
-  serviceName: compendious-text-generator
-  ## @param tracing.otlpEndpoint Sammler der Spans über OTLP/HTTP, etwa http://jaeger-collector.observability:4318 (OTEL_EXPORTER_OTLP_ENDPOINT); leer: keine Spans nach außen
-  otlpEndpoint: ""
-  ## @param tracing.collectorPort Port des Sammlers, den die NetworkPolicy der API öffnet (OTLP/HTTP: 4318)
-  collectorPort: 4318
-  ## @param tracing.collectorTo Wo der Sammler läuft (NetworkPolicyPeer-Liste, etwa sein Namespace); leer: jedes Ziel auf collectorPort
-  collectorTo: []
-
-## @section Überwachung (Prometheus Operator)
-
-serviceMonitor:
-  ## @param serviceMonitor.enabled ServiceMonitor anlegen (CRD des Prometheus Operators)
-  enabled: false
-  ## @param serviceMonitor.labels Labels, nach denen Prometheus die ServiceMonitors wählt (z. B. release: prometheus)
-  labels: {}
-  ## @param serviceMonitor.interval Abfrageintervall
-  interval: 30s
-  ## @param serviceMonitor.scrapeTimeout Zeitlimit je Abfrage
-  scrapeTimeout: 10s
-  ## @param serviceMonitor.path Pfad der Metriken am Port internal; am Port 8000 antwortet /metrics mit 404
-  path: /metrics
-  ## @param serviceMonitor.jobName Name des Jobs in Prometheus: die Regeln fragen up{job="kompendium"}; sonst hieße er wie der Service, und KompendiumDown schwiege
-  jobName: kompendium
-  bearerToken:
-    ## @param serviceMonitor.bearerToken.enabled METRICS_TOKEN als Authorization: Bearer; nur mit gesetztem METRICS_TOKEN
-    enabled: true
-    ## @param serviceMonitor.bearerToken.secretName Secret mit dem Token; leer: api.secrets.existingSecret
-    secretName: ""
-    ## @param serviceMonitor.bearerToken.key Schlüssel im Secret
-    key: METRICS_TOKEN
-
-prometheusRule:
-  ## @param prometheusRule.enabled PrometheusRule aus monitoring/alerts.yml (eine Kopie liegt in files/alerts.yml)
-  enabled: false
-  ## @param prometheusRule.labels Labels, nach denen Prometheus die Regeln wählt
-  labels: {}
-  # Die Lebenszeichen-Alarme (*Silent) erwarten eine Schleife, die stündlich ein Lebenszeichen schreibt; ein CronJob
-  # schreibt keines, sie meldeten in mode cronjob ständig. Dort fallen sie weg; einen gescheiterten oder hängenden
-  # Lauf meldet stattdessen KompendiumUpdaterRunFailed (unten), einen ausbleibenden die Stale-Alarme.
-  ## @param prometheusRule.cronJobDroppedAlerts In mode cronjob ausgelassene Alarme aus alerts.yml
-  cronJobDroppedAlerts:
-    - KompendiumZimSyncSilent
-    - KompendiumLehrplanHarvestSilent
-    - KompendiumWikidataSyncSilent
-    - KompendiumGndSyncSilent
-  cronJobAlert:
-    ## @param prometheusRule.cronJobAlert.enabled In mode cronjob: KompendiumUpdaterRunFailed, wenn der letzte Lauf eines Updaters nicht gelang (braucht kube-state-metrics)
-    enabled: true
-    ## @param prometheusRule.cronJobAlert.for Länger als der längste Lauf (activeDeadlineSeconds des ZIM-Updaters, 8 h)
-    for: 9h
+  ## @param networkPolicy.enabled Überschreibt global.cluster.networkPolicy.enabled (null: der globale Wert)
+  enabled: null
+  ## @param networkPolicy.clients Apps (app.kubernetes.io/name) desselben Namespace, die die API rufen dürfen; leer: der ganze Namespace (mit strict: niemand)
+  clients: [bildungs-api]
+  ## @param networkPolicy.extraIngress Weitere Eingangsregeln (NetworkPolicyIngressRule-Liste), etwa für andere Namespaces
+  extraIngress: []

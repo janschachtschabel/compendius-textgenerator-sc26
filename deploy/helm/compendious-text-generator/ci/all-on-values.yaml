@@ -1,21 +1,51 @@
-# Für die CI (helm lint, helm template, kubeconform) und tests/test_helm_chart.py: jede Option an, die Updater in der
-# Betriebsart deployment. Nicht im Paket (.helmignore).
-imagePullSecrets:
-  - name: ghcr-pull
+# Für die CI (helm lint, helm template, kubeconform) und tests/test_helm_chart.py: jeder Schalter an, die Updater in
+# der Betriebsart deployment. ServiceMonitor und PrometheusRule entstehen nur mit
+# --api-versions monitoring.coreos.com/v1 (der Cluster muss die CRDs kennen). Nicht im Paket (.helmignore).
+global:
+  annotations:
+    example.org/team: t6
+  cluster:
+    cert:
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+    networkPolicy:
+      enabled: true
+    storage:
+      data:
+        spec:
+          storageClassName: cephfs
+  image:
+    pullSecrets:
+      - name: registry-pull
+  metrics:
+    rules:
+      enabled: true
+    servicemonitor:
+      enabled: true
+  security:
+    supplementalGroups: [10001]
 podAnnotations:
-  example.org/team: t6
-podLabels:
   example.org/cost-center: wlo
-nodeSelector:
-  kubernetes.io/os: linux
+nodeAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+    nodeSelectorTerms:
+      - matchExpressions:
+          - { key: kubernetes.io/os, operator: In, values: [linux] }
 tolerations:
   - { key: dedicated, operator: Equal, value: kompendium, effect: NoSchedule }
-api:
-  replicaCount: 2
+replicaCount: 2
+config:
+  existingSecret: kompendium-secrets
   extraEnv:
     - name: POD_NAME
       valueFrom:
         fieldRef: { fieldPath: metadata.name }
+  tracing:
+    otlpEndpoint: http://jaeger-collector.observability:4318
+  metrics:
+    rules:
+      KompendiumSlowCompendia: { for: 30m, labels: { severity: info } }
+      KompendiumNotReady: { enabled: false }
 autoscaling:
   enabled: true
   minReplicas: 2
@@ -26,8 +56,6 @@ updaters:
   env:
     LOG_LEVEL: DEBUG
 persistence:
-  zim:
-    storageClass: cephfs
   state:
     storageClass: "-"
     keep: false
@@ -36,22 +64,16 @@ templates:
   files:
     eigenes.json: |
       {"id": "eigenes", "title": "Eigenes Template"}
-service:
-  annotations:
-    example.org/owner: t6
 ingress:
   enabled: true
-  className: nginx
   hosts:
     - kompendium.example.org
   tls:
     - secretName: kompendium-tls
       hosts: [kompendium.example.org]
-serviceMonitor:
-  enabled: true
-  labels:
-    release: prometheus
-prometheusRule:
-  enabled: true
-  labels:
-    release: prometheus
+networkPolicy:
+  extraIngress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: b-api } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: bildungs-api } }
+      ports: [{ protocol: TCP, port: api }]

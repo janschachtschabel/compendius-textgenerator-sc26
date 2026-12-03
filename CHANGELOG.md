@@ -7,6 +7,21 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## Unveröffentlicht
+
+Helm-Chart und GitLab-Pipeline nach den Deployment-Vorgaben der IT (Stand 02.12.2026, D124); Code, Image und
+Compose bleiben.
+
+- **Chart:** die edu-sharing Common Lib als Abhängigkeit (Namen, Labels, Image, NetworkPolicy), Values im
+  einheitlichen Aufbau mit `global.*`, ohne eigene Values ausrollbar (kein `fail`, kein Secret als Voraussetzung),
+  Pull-Policy `Always`, Service fest `ClusterIP`, Updater-Pods ohne Label `app`, NetworkPolicy der Lib nur eingehend,
+  Metriken über `global.metrics.*` und `config.metrics.rules.<Regel>`, `B_API_BASE_URL` im Cluster
+  `http://bildungs-api:8080`. Die Values ändern sich ohne Übergang; das Chart lief noch in keinem Cluster.
+- **GitLab:** Stufen test, build und deploy wie die b-api; Images und Charts unter dem Branch-Slug (`0.0.0-<slug>`)
+  oder der Version des Tags, nie unter einem Commit-SHA; delete-pod rollt Staging, sobald `K8S_STAGING_ENABLED`
+  gesetzt ist.
+- **[Betrieb](docs/betrieb.md#updates):** eigene Chart-Values umbenennen (Tabelle dort); Compose: nichts zu ändern.
+
 ## 2.28.2 – 2026-11-27
 
 Nur Dokumentation: Der Leitfaden für Dienste liegt zusätzlich als helle HTML-Fassung in

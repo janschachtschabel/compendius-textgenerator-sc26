@@ -2536,6 +2536,22 @@ API.
   einmal im Log, in `/health` `route_missing`. Damit steht `B_API_ROUTE=kompendium` in `.env.example`, bevor die
   Route angelegt ist (Jan, 27.11.); die Vorgabe im Code bleibt leer, damit bestehende Installationen ohne Eintrag
   nicht still umschalten. Mit `B_API_PROVIDER=router` gibt es keinen Rückfall.
+- **D124 (2026-12-03)** Helm-Chart und GitLab-Pipeline nach den Deployment-Vorgaben der IT (Stand 02.12.2026; Jan
+  bat, den Dienst kompatibel zu machen). Chart: edu-sharing Common Lib 1.x.x als Abhängigkeit (Namen, Labels, Image,
+  NetworkPolicy; das Paket liegt in `charts/`, damit Tests ohne Netz laufen), Values im einheitlichen Aufbau
+  (`global.*`, `nameOverride`, `image.name`, `service.port.api.internal`/`external`, `service.port.management`,
+  `config.*`, `config.existingSecret`, `terminationGracePeriod`), Namen ohne Release-Präfix (`compendious-text-generator`,
+  `…-zim-updater`), `global.image.pullPolicy: Always`, Service fest `ClusterIP`, kein `fail` mehr (ohne Values
+  ausrollbar), Updater-Pods ohne Label `app`, NetworkPolicy der Lib nur eingehend (Port `api` für
+  `networkPolicy.clients: [bildungs-api]`, `management` für Prometheus; die eigenen Egress-Regeln entfallen, offener
+  Punkt 5 der IT), ServiceMonitor und PrometheusRule über `global.metrics.*` und nur, wenn der Cluster
+  `monitoring.coreos.com/v1` kennt, je Regel `config.metrics.rules.<Regel>` mit `enabled`, `for`, `labels`.
+  `B_API_BASE_URL` im Chart `http://bildungs-api:8080` (b-api im selben Namespace, Annahme der IT). Bewusst
+  abweichend: uid 10001 (Image) statt 1000, Readiness auf `/ready` am Port `management` (der API-Port kennt die Probe
+  nicht), Image bis zur Registry der IT weiter von GHCR. Pipeline wie die b-api: Stufen test, build, deploy; Image
+  unter dem Branch-Slug oder der Version des Tags, nie ein Commit-SHA; Charts `0.0.0-<slug>` und `X.Y.Z` als Artefakt
+  (Ablage offen, Punkt 10); delete-pod rollt Staging, sobald `K8S_STAGING_ENABLED` gesetzt ist; der Humanitec-Platzhalter
+  entfällt. Compose bleibt unverändert.
 
 ## Anhang A — Beispiel-Skelett der Ausgabe
 

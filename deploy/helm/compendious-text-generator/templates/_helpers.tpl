@@ -1,66 +1,43 @@
-{{/* Name des Charts */}}
-{{- define "kompendium.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
-{{- end }}
+{{- /*
+Eigene Helper nur für das, was die edu-sharing Common Lib nicht kennt (Deployment-Vorgaben der IT, Kapitel 2):
+Namen, Labels der Updater, ConfigMaps, PVCs und die Pod-Spec. Name, Labels der API und Image kommen aus der Lib
+(edusharing_common_lib.names.name, .labels, .labels.app, .images.image).
+*/}}
 
-{{/* Voller Name: Release und Chart, höchstens 63 Zeichen */}}
-{{- define "kompendium.fullname" -}}
-{{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
-{{- end }}
-{{- end }}
-{{- end }}
-
-{{/* Chart und Version für das Label helm.sh/chart */}}
-{{- define "kompendium.chart" -}}
-{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/* Labels jeder Ressource */}}
-{{- define "kompendium.labels" -}}
-helm.sh/chart: {{ include "kompendium.chart" . }}
-{{ include "kompendium.selectorLabels" . }}
-app.kubernetes.io/version: {{ include "kompendium.imageTag" . | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-{{- end }}
-
-{{/* Labels, nach denen Services, Deployments und NetworkPolicies wählen */}}
-{{- define "kompendium.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "kompendium.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{/* Tag des Images: image.tag, sonst die appVersion des Charts */}}
-{{- define "kompendium.imageTag" -}}
-{{- .Values.image.tag | default .Chart.AppVersion }}
-{{- end }}
-
-{{/* Image mit Tag oder Digest */}}
+{{/* Image aller Container: <registry>/<repository>/<name>:<tag>, Tag leer: appVersion */}}
 {{- define "kompendium.image" -}}
-{{- if .Values.image.digest }}
-{{- printf "%s@%s" .Values.image.repository .Values.image.digest }}
-{{- else }}
-{{- printf "%s:%s" .Values.image.repository (include "kompendium.imageTag" .) }}
-{{- end }}
+{{- include "edusharing_common_lib.images.image" . }}{{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end }}
 
-{{/* Ressourcenname der API */}}
-{{- define "kompendium.apiName" -}}
-{{- include "kompendium.fullname" . }}
+{{/* Labels der API und ihr Selektor: labels.app der Lib und die Komponente */}}
+{{- define "kompendium.apiSelector" -}}
+{{ include "edusharing_common_lib.labels.app" . }}
+app.kubernetes.io/component: api
+{{- end }}
+
+{{/*
+Labels eines Updaters (CronJob, Job, Deployment und ihre Pods): app.kubernetes.io/name, aber nicht app (Vorgabe der
+IT), sonst wären sie Endpunkte des Service und fielen unter die NetworkPolicy der API.
+Aufruf: (dict "root" $ "component" "zim-updater")
+*/}}
+{{- define "kompendium.updaterSelector" -}}
+app.kubernetes.io/name: {{ include "edusharing_common_lib.names.name" .root }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end }}
+{{- define "kompendium.updaterLabels" -}}
+{{ include "kompendium.updaterSelector" . }}
+{{ include "edusharing_common_lib.labels.version" .root }}
+helm.sh/chart: {{ include "edusharing_common_lib.names.chart" .root }}
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- end }}
 
 {{/* Name der gemeinsamen und der API-ConfigMap */}}
 {{- define "kompendium.envConfigMap" -}}
-{{- printf "%s-env" (include "kompendium.fullname" . | trunc 59 | trimSuffix "-") }}
+{{- printf "%s-env" (include "edusharing_common_lib.names.name" . | trunc 59 | trimSuffix "-") }}
 {{- end }}
 {{- define "kompendium.apiEnvConfigMap" -}}
-{{- printf "%s-api-env" (include "kompendium.fullname" . | trunc 55 | trimSuffix "-") }}
+{{- printf "%s-api-env" (include "edusharing_common_lib.names.name" . | trunc 55 | trimSuffix "-") }}
 {{- end }}
 
 {{/* Kubernetes-Name eines Updaters aus seinem Schlüssel in den Values (zimUpdater -> zim-updater) */}}
@@ -71,7 +48,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/* Ressourcenname eines Updaters, höchstens 52 Zeichen (Grenze eines CronJobs). Aufruf: (dict "root" $ "key" "zimUpdater") */}}
 {{- define "kompendium.updaterName" -}}
 {{- $kind := include "kompendium.updaterKind" .key }}
-{{- printf "%s-%s" (include "kompendium.fullname" .root | trunc (int (sub 51 (len $kind))) | trimSuffix "-") $kind }}
+{{- printf "%s-%s" (include "edusharing_common_lib.names.name" .root | trunc (int (sub 51 (len $kind))) | trimSuffix "-") $kind }}
+{{- end }}
+
+{{/* Betriebsart der Updater; alles außer deployment gilt als cronjob */}}
+{{- define "kompendium.updaterMode" -}}
+{{- ternary "deployment" "cronjob" (eq .Values.updaters.mode "deployment") }}
 {{- end }}
 
 {{/* Name des PVC eines Volumes. Aufruf: (dict "root" $ "volume" "zim") */}}
@@ -80,69 +62,46 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if $p.existingClaim }}
 {{- $p.existingClaim }}
 {{- else }}
-{{- printf "%s-%s" (include "kompendium.fullname" .root | trunc 57 | trimSuffix "-") .volume }}
+{{- printf "%s-%s" (include "edusharing_common_lib.names.name" .root | trunc 57 | trimSuffix "-") .volume }}
 {{- end }}
 {{- end }}
 
 {{/* Name der Templates-ConfigMap */}}
 {{- define "kompendium.templatesConfigMap" -}}
 {{- if .Values.templates.files }}
-{{- printf "%s-templates" (include "kompendium.fullname" . | trunc 53 | trimSuffix "-") }}
+{{- printf "%s-templates" (include "edusharing_common_lib.names.name" . | trunc 53 | trimSuffix "-") }}
 {{- else }}
 {{- .Values.templates.configMap }}
 {{- end }}
 {{- end }}
 
+{{/* Annotationen jedes Pods: podAnnotations, mit global.annotations gemischt (merge nur mit deepCopy) */}}
+{{- define "kompendium.podAnnotations" -}}
+{{- with merge (deepCopy (.Values.podAnnotations | default dict)) (.Values.global.annotations | default dict) }}
+{{- toYaml . }}
+{{- end }}
+{{- end }}
+
 {{/* Felder jedes Pods: Pull-Secrets, Service-Links, Service-Account, Sicherheit, Platzierung */}}
 {{- define "kompendium.podCommon" -}}
-{{- with .Values.imagePullSecrets }}
+{{- with .Values.global.image.pullSecrets }}
 imagePullSecrets:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 enableServiceLinks: {{ .Values.enableServiceLinks }}
 automountServiceAccountToken: {{ .Values.automountServiceAccountToken }}
-{{- with .Values.serviceAccountName }}
-serviceAccountName: {{ . }}
-{{- end }}
-{{- with .Values.podSecurityContext }}
+{{- with merge (deepCopy (.Values.podSecurityContext | default dict)) (.Values.global.security | default dict) }}
 securityContext:
-  {{- toYaml . | nindent 2 }}
-{{- end }}
-{{- with .Values.nodeSelector }}
-nodeSelector:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- with .Values.tolerations }}
 tolerations:
   {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- with .Values.affinity }}
+{{- with .Values.nodeAffinity }}
 affinity:
-  {{- toYaml . | nindent 2 }}
-{{- end }}
-{{- end }}
-
-{{/* Annotationen und Labels jedes Pods */}}
-{{- define "kompendium.podMeta" -}}
-{{- with .root.Values.podAnnotations }}
-annotations:
-  {{- toYaml . | nindent 2 }}
-{{- end }}
-labels:
-  {{- include "kompendium.selectorLabels" .root | nindent 2 }}
-  app.kubernetes.io/component: {{ .component }}
-  {{- with .root.Values.podLabels }}
-  {{- toYaml . | nindent 2 }}
-  {{- end }}
-{{- end }}
-
-{{/* Prüft Werte, die das Chart nicht zulässt */}}
-{{- define "kompendium.validate" -}}
-{{- if not (has .Values.updaters.mode (list "cronjob" "deployment")) }}
-{{- fail (printf "updaters.mode muss cronjob oder deployment sein, nicht %q" .Values.updaters.mode) }}
-{{- end }}
-{{- if or (not .Values.api.internalPort) (eq (int .Values.api.internalPort) (int .Values.api.port)) }}
-{{- fail "api.internalPort muss gesetzt sein und sich von api.port unterscheiden: Proben und /metrics gehören nicht an den Port des Ingress" }}
+  nodeAffinity:
+    {{- toYaml . | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -157,7 +116,7 @@ Aufruf: (dict "root" $ "key" "zimUpdater" "updater" $u "loop" true|false)
 containers:
   - name: {{ include "kompendium.updaterKind" .key }}
     image: {{ include "kompendium.image" $root }}
-    imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+    imagePullPolicy: {{ $root.Values.global.image.pullPolicy }}
     {{- $command := $u.command }}
     {{- if .loop }}
     {{- $command = append $u.command "--loop" }}
@@ -175,7 +134,7 @@ containers:
         value: {{ $value | toString | quote }}
       {{- end }}
     {{- end }}
-    {{- with $root.Values.containerSecurityContext }}
+    {{- with $root.Values.securityContext }}
     securityContext:
       {{- toYaml . | nindent 6 }}
     {{- end }}

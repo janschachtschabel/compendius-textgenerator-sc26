@@ -209,48 +209,44 @@ Volume `zim` legen und ohne Katalog übernehmen:
 
 ## CI im internen GitLab
 
-[`.gitlab-ci.yml`](../../.gitlab-ci.yml) folgt dem Muster der Plattform-Projekte: die Stufen `build`, `test`,
-`humanitec` und `deploy`, Pipelines für Branches (`workflow: rules`). Anders als im Muster laufen auch Git-Tags, damit
-ein Release sein Image bekommt; eingebundene Teil-Pipelines (`include: local`) braucht ein Repository mit einem
-einzigen Image nicht. Die Pipeline prüft und veröffentlicht wie die GitHub-CI (`.github/workflows/ci.yml` und
-`dependency-audit.yml`), die das Image weiter nach `ghcr.io` baut, 6 bis 11 Minuten je Lauf. Auf einem GitLab
-gelaufen ist sie noch nicht. Geprüft sind ihr Aufbau und die Namen der Tags (`tests/test_gitlab_ci.py`) und der
-Funktionstest: lokal über Volumes und mit Python 3.12 ohne die Umgebung des Projekts, so wie er in GitLab läuft.
+[`.gitlab-ci.yml`](../../.gitlab-ci.yml) folgt den Deployment-Vorgaben der IT (Stand 02.12.2026, Anhang B; D124) und
+ist aufgebaut wie die Pipeline der b-api: die Stufen `test`, `build` und `deploy`, Pipelines für Branches und Tags.
+Sie prüft und baut wie die GitHub-CI (`.github/workflows/ci.yml` und `dependency-audit.yml`), die das Image weiter
+nach `ghcr.io` baut, 6 bis 11 Minuten je Lauf. Auf einem GitLab gelaufen ist sie noch nicht. Geprüft sind ihr Aufbau
+und die Namen der Tags (`tests/test_gitlab_ci.py`) und der Funktionstest: lokal über Volumes und mit Python 3.12
+ohne die Umgebung des Projekts, so wie er in GitLab läuft.
 
 | Stufe | Jobs | was geschieht |
 |---|---|---|
-| build | `sample archives` und `docker build`, nur für `main`, `develop` und Tags | Beispielarchive bauen; das Image bauen (BuildKit mit Cache in der Registry, `:buildcache`) und prüfen wie auf GitHub mit `scripts/smoke_image.py`: gehärtet wie in Compose, `/health` nennt Commit und Model2Vec, ein Kompendium aus den Beispielarchiven, 503 für ein LLM-Profil ohne LLM, Entitäten, QA-Paare, Prüfansicht, die vier Sidecars. Erst dann pushen als `:<Commit>` |
-| test | `ruff`, `mypy`, `dependency-audit`, `alert-rules`, `pytest`, `ui-scripts` | in jeder Pipeline, gleichzeitig mit dem Bau (`needs: []`) |
-| humanitec | noch keiner | hier meldet ein Job das Image `:<Commit>` bei Humanitec an; er folgt, sobald die Angaben unten da sind |
-| deploy | `docker tag` | erst nach bestandenen Tests, Namen wie auf GitHub: `main` wird `:main` und `:latest`, `v2.5.0` wird `:2.5.0` und `:2.5`, `develop` wird `:develop` |
+| test | `ruff`, `mypy`, `dependency-audit`, `alert-rules`, `pytest`, `ui-scripts`, `chart` | in jeder Pipeline; `chart` prüft das Helm-Chart mit `helm lint --strict` und rendert es ohne eigene Values und mit jedem Schalter an |
+| build | `sample archives`, `image branch` oder `image release`, `chart branch` oder `chart release` | erst nach bestandenen Prüfungen. Das Image bauen (BuildKit mit Cache in der Registry, `:buildcache`), prüfen wie auf GitHub mit `scripts/smoke_image.py` (gehärtet wie in Compose, `/health` nennt Commit und Model2Vec, ein Kompendium aus den Beispielarchiven, 422 für ein LLM-Profil ohne LLM, Entitäten, QA-Paare, Prüfansicht, die vier Sidecars) und erst dann pushen. Ein Branch als `:<Branch-Slug>` und Chart `0.0.0-<Branch-Slug>`, ein Tag `vX.Y.Z` als `:X.Y.Z` und Chart `X.Y.Z`; nie ein Commit-SHA als Tag (der Commit steht im Image und in `/health`) |
+| deploy | `deploy-k8s-staging` aus der Komponente `delete-pod` | nach dem Image von `main`: löscht die Pods der API in `b-api-staging`, Kubernetes startet sie mit dem neuen Image desselben Tags (`pullPolicy: Always`). Läuft erst, wenn die Variable `K8S_STAGING_ENABLED` auf `true` steht |
 
 - **Wöchentlicher Audit:** Eine geplante Pipeline führt nur `dependency-audit` aus, wie `dependency-audit.yml` auf
   GitHub. Dafür in GitLab unter *Build > Pipeline schedules* einen wöchentlichen Lauf auf `main` anlegen.
-- **Kein Überholen:** Ein neuer Commit auf einem Branch bricht dessen ältere Pipeline ab (GitLab-Einstellung
-  *Auto-cancel redundant pipelines*, ab Werk an). `docker tag` läuft zu Ende, wenn es einmal begonnen hat, und je
-  Branch oder Tag nur einmal zugleich (`resource_group`). So zeigen `:main` und `:latest` nie auf einen älteren Commit
-  zurück.
-- **Was GitHub mehr hat:** Dependabot (auf GitLab wäre das Renovate), die Prüfung, dass das Image ohne Anmeldung
-  ziehbar ist, die Pages mit den Diagrammen und das Helm-Chart: `helm lint`, kubeconform und je Tag der Push des
-  Charts (D116). Im GitLab überspringt `tests/test_helm_chart.py` die Render-Tests ohne helm; wer das Chart dort
-  baut, ergänzt einen Job mit helm.
+- **Kein Überholen:** Ein neuer Commit auf einem Branch bricht dessen ältere Pipeline ab
+  (`workflow.auto_cancel.on_new_commit: interruptible`); das Ausrollen nicht.
+- **Was GitHub mehr hat:** Dependabot (auf GitLab wäre das Renovate), die Prüfung, dass Image und Chart ohne Anmeldung
+  ziehbar sind, die Pages mit den Diagrammen, kubeconform und je Tag der Push des Charts nach `oci://ghcr.io/…`
+  (D116). Im GitLab bleibt das Chart ein Artefakt des Jobs, bis die Ablage geklärt ist.
 
-Für das neue GitLab zu klären:
+Für das neue GitLab zu klären (offene Punkte der IT in Klammern):
 
-- **Runner:** Docker-Executor; `docker build` und `docker tag` brauchen Docker-in-Docker, also einen privilegierten
-  Runner.
+- **Runner:** Docker-Executor; der Bau des Images braucht Docker-in-Docker, also einen privilegierten Runner.
 - **Variablen** (CI/CD-Einstellungen, geheime maskiert): `DIND_IMAGE`, `DIND_HOST`, `DIND_DRIVER`, `DIND_TLS_CERTDIR`
-  wie in der alten Pipeline; `DIND_IMAGE` ist ein Alpine-Image mit Docker (etwa `docker:dind`), denn der Funktionstest
-  holt sich dort `python3` und `py3-httpx`. Die Registry nennt `DOCKER_REGISTRY` mit `DOCKER_USERNAME` und
-  `DOCKER_PASSWORD`, das Image heißt dann `$DOCKER_REGISTRY/projects/wlo/compendious-text-fastapi`; ohne
-  `DOCKER_REGISTRY` nimmt die Pipeline die Registry des GitLab selbst (`$CI_REGISTRY_IMAGE`).
-- **Humanitec:** Organisation, Anwendung und Umgebungen, ein Token als maskierte Variable und wie die Plattform eine
-  Workload beschreibt (etwa Score). Der Dienst sind fünf Container aus einem Image mit zwei gemeinsamen Volumes
-  ([Aufbau](#aufbau)); Speicher und CPU je Container stehen unter [Ressourcen](#ressourcen). Am schnellsten hilft eine
-  der eingebundenen Dateien eines Plattform-Projekts (etwa `gateway/.gitlab-ci.yml`) mit ihrem Humanitec-Job.
-- **Ausgehend vom Runner:** `ghcr.io` (uv), Docker Hub (Python, Node, Prometheus, `moby/buildkit`), `pypi.org` und
-  `files.pythonhosted.org` (Pakete), `huggingface.co` (Model2Vec), `github.com` (spaCy-Modell) und das Paketarchiv
-  von Alpine (`python3`, `py3-httpx` für den Funktionstest).
+  wie in der b-api; `DIND_IMAGE` ist ein Alpine-Image mit Docker (etwa `docker:dind`), denn der Funktionstest holt
+  sich dort `python3` und `py3-httpx`. Die Registry nennt `DOCKER_REGISTRY` mit `DOCKER_USERNAME` und
+  `DOCKER_PASSWORD`, das Image heißt dann `$DOCKER_REGISTRY/community/compendious-text-generator` (Pfad: Punkt 11);
+  ohne `DOCKER_REGISTRY` nimmt die Pipeline die Registry des GitLab selbst (`$CI_REGISTRY_IMAGE`). Danach im Chart
+  `image.registry` und `image.repository` leeren und `image.name` auf `compendious-text-generator` setzen.
+- **Ablage der Charts:** Helm-Repository (Nexus) wie die b-api oder OCI, und der Zugang der CI (Punkt 10).
+- **delete-pod:** Freigabe des Agenten `edu-sharing/k8s-cicd/k8s-agents:edu-sharing` für dieses Projekt, Namespace und
+  Auslöser (Punkte 7 und 8); dann `K8S_STAGING_ENABLED=true` setzen. Die Erstinstallation und jede Änderung am Chart
+  brauchen weiter `helm upgrade`; delete-pod tauscht nur das Image.
+- **Ausgehend vom Runner:** `ghcr.io` (uv), Docker Hub (Python, Node, Prometheus, `moby/buildkit`, `alpine/helm`),
+  `pypi.org` und `files.pythonhosted.org` (Pakete), `huggingface.co` (Model2Vec), `github.com` (spaCy-Modell),
+  `artifacts.edu-sharing.com` (Common Lib) und das Paketarchiv von Alpine (`python3`, `py3-httpx` für den
+  Funktionstest).
 - Die uv-Version steht im Dockerfile und in allen Pipelines gleich, BuildKit in beiden CIs mit demselben Digest;
   `tests/test_ci_pins.py` prüft beides.
 

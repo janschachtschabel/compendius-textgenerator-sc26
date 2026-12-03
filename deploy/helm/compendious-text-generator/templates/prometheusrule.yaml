@@ -1,23 +1,32 @@
-{{- if .Values.prometheusRule.enabled }}
+{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1" }}
+{{- if .Values.global.metrics.rules.enabled }}
 {{- /*
 Die Regeln aus files/alerts.yml, einer Kopie von monitoring/alerts.yml (tests/test_helm_chart.py hält beide gleich).
-In mode cronjob fehlen die Lebenszeichen-Alarme der Schleifen; dafür meldet KompendiumUpdaterRunFailed einen Lauf,
-der nicht gelang (values.yaml, prometheusRule).
+config.metrics.rules.<Regel> überschreibt enabled, for und labels (Vorgabe der IT, Kapitel 6). In updaters.mode
+cronjob fehlen die Lebenszeichen-Alarme der Schleifen; dafür meldet KompendiumUpdaterRunFailed einen Lauf, der nicht
+gelang.
 */}}
+{{- $overrides := .Values.config.metrics.rules | default dict }}
 {{- $alerts := .Files.Get "files/alerts.yml" | fromYaml }}
-{{- $cron := eq .Values.updaters.mode "cronjob" }}
-{{- $dropped := ternary .Values.prometheusRule.cronJobDroppedAlerts list $cron }}
+{{- $cron := eq (include "kompendium.updaterMode" .) "cronjob" }}
+{{- $dropped := ternary .Values.config.metrics.cronJobDroppedAlerts list $cron }}
 {{- $groups := list }}
 {{- range $alerts.groups }}
 {{- $rules := list }}
 {{- range .rules }}
-{{- if not (has (.alert | default "") $dropped) }}
-{{- $rules = append $rules . }}
+{{- $override := get $overrides (.alert | default "") | default dict }}
+{{- $enabled := ternary $override.enabled true (hasKey $override "enabled") }}
+{{- if and $enabled (not (has (.alert | default "") $dropped)) }}
+{{- $rule := deepCopy . }}
+{{- with $override.for }}{{ $_ := set $rule "for" . }}{{ end }}
+{{- with $override.labels }}{{ $_ := set $rule "labels" (merge (deepCopy .) ($rule.labels | default dict)) }}{{ end }}
+{{- $rules = append $rules $rule }}
 {{- end }}
 {{- end }}
 {{- $groups = append $groups (dict "name" .name "rules" $rules) }}
 {{- end }}
-{{- if and $cron .Values.prometheusRule.cronJobAlert.enabled }}
+{{- $failed := get $overrides "KompendiumUpdaterRunFailed" | default dict }}
+{{- if and $cron (ternary $failed.enabled true (hasKey $failed "enabled")) }}
 {{- $names := list }}
 {{- range $key := list "zimUpdater" "lehrplanUpdater" "wikidataUpdater" "gndUpdater" }}
 {{- if (index $.Values.updaters $key).enabled }}
@@ -27,20 +36,18 @@ der nicht gelang (values.yaml, prometheusRule).
 {{- if $names }}
 {{- $selector := printf "namespace=%q, cronjob=~%q" .Release.Namespace (join "|" $names) }}
 {{- $expr := printf "(\n  kube_cronjob_status_last_schedule_time{%s}\n    - on(namespace, cronjob) kube_cronjob_status_last_successful_time{%s}\n) > 0\nor\n(\n  kube_cronjob_status_last_schedule_time{%s}\n    unless on(namespace, cronjob) kube_cronjob_status_last_successful_time{%s}\n)\n" $selector $selector $selector $selector }}
-{{- $rule := dict "alert" "KompendiumUpdaterRunFailed" "expr" $expr "for" .Values.prometheusRule.cronJobAlert.for "labels" (dict "severity" "warning") "annotations" (dict "summary" "Der letzte Lauf eines Updaters ist nicht gelungen" "description" "Der CronJob {{ $labels.cronjob }} hat seit seinem letzten Termin keinen erfolgreichen Lauf: gescheitert, über activeDeadlineSeconds oder hängend. kubectl get jobs und das Log des letzten Pods prüfen; der vorhandene Stand bleibt in Betrieb.") }}
+{{- $rule := dict "alert" "KompendiumUpdaterRunFailed" "expr" $expr "for" ($failed.for | default "9h") "labels" ($failed.labels | default (dict "severity" "warning")) "annotations" (dict "summary" "Der letzte Lauf eines Updaters ist nicht gelungen" "description" "Der CronJob {{ $labels.cronjob }} hat seit seinem letzten Termin keinen erfolgreichen Lauf: gescheitert, über activeDeadlineSeconds oder hängend. kubectl get jobs und das Log des letzten Pods prüfen; der vorhandene Stand bleibt in Betrieb.") }}
 {{- $groups = append $groups (dict "name" "kompendium-updater-cronjobs" "rules" (list $rule)) }}
 {{- end }}
 {{- end }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: {{ include "kompendium.fullname" . }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
-    {{- with .Values.prometheusRule.labels }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
 spec:
   groups:
     {{- toYaml $groups | nindent 4 }}
+{{- end }}
 {{- end }}

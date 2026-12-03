@@ -41,9 +41,11 @@ jobs:
           # Before the tests: tests/test_helm_chart.py renders the chart and fails on GitHub without helm
           version: v3.22.1
       - name: Helm chart lints and renders
-        # Once with the defaults (updaters as CronJobs) and once with every option on (ingress, HPA, ServiceMonitor,
-        # PrometheusRule, updaters as Deployments); kubeconform checks the manifests against the Kubernetes schemas
-        # and the CRDs of the Prometheus Operator, without a cluster
+        # Once with the defaults (deployable without values, the IT's rule; updaters as CronJobs) and once with every
+        # option on (ingress, HPA, NetworkPolicy, ServiceMonitor and PrometheusRule for a cluster that knows
+        # monitoring.coreos.com/v1, updaters as Deployments); kubeconform checks the manifests against the Kubernetes
+        # schemas and the CRDs of the Prometheus Operator, without a cluster. The Common Lib comes from charts/,
+        # pinned by Chart.lock (tests/test_helm_chart.py)
         env:
           CHART: deploy/helm/compendious-text-generator
           KUBECONFORM_VERSION: v0.8.0
@@ -56,7 +58,8 @@ jobs:
           helm lint --strict "$CHART"
           helm lint --strict "$CHART" --values "$CHART/ci/all-on-values.yaml"
           helm template kt "$CHART" > rendered-default.yaml
-          helm template kt "$CHART" --values "$CHART/ci/all-on-values.yaml" > rendered-all-on.yaml
+          helm template kt "$CHART" --values "$CHART/ci/all-on-values.yaml" \
+            --api-versions monitoring.coreos.com/v1 > rendered-all-on.yaml
           ./kubeconform -strict -summary -kubernetes-version 1.30.0 -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             rendered-default.yaml rendered-all-on.yaml

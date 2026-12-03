@@ -1,34 +1,33 @@
-{{- include "kompendium.validate" . }}
 # Die gemeinsame Umgebung aller Container, wie in Compose die .env (ohne Geheimnisse)
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "kompendium.envConfigMap" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
 data:
-  {{- $common := merge (deepCopy (.Values.env | default dict)) (dict) }}
+  {{- $common := deepCopy (.Values.config.env | default dict) }}
   {{- $_ := set $common "ZIM_DIR" .Values.persistence.zim.mountPath }}
   {{- $_ := set $common "STATE_DIR" .Values.persistence.state.mountPath }}
   {{- range $name, $value := $common }}
   {{ $name }}: {{ $value | toString | quote }}
   {{- end }}
 ---
-# Nur für die API; die Ports und TEMPLATES_DIR folgen den Values des Charts
+# Nur für die API; die Ports, das Tracing und TEMPLATES_DIR folgen den Values des Charts
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "kompendium.apiEnvConfigMap" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 data:
-  {{- $api := deepCopy (.Values.api.env | default dict) }}
-  {{- $_ := set $api "PUBLIC_PORT" (.Values.api.port | toString) }}
-  {{- $_ := set $api "INTERNAL_PORT" (.Values.api.internalPort | toString) }}
-  {{- $_ := set $api "OTEL_SERVICE_NAME" .Values.tracing.serviceName }}
-  {{- if .Values.tracing.otlpEndpoint }}
-  {{- $_ := set $api "OTEL_EXPORTER_OTLP_ENDPOINT" .Values.tracing.otlpEndpoint }}
+  {{- $api := deepCopy (.Values.config.apiEnv | default dict) }}
+  {{- $_ := set $api "PUBLIC_PORT" (.Values.service.port.api.internal | toString) }}
+  {{- $_ := set $api "INTERNAL_PORT" (.Values.service.port.management | toString) }}
+  {{- $_ := set $api "OTEL_SERVICE_NAME" .Values.config.tracing.serviceName }}
+  {{- with .Values.config.tracing.otlpEndpoint }}
+  {{- $_ := set $api "OTEL_EXPORTER_OTLP_ENDPOINT" . }}
   {{- end }}
   {{- if .Values.templates.enabled }}
   {{- $_ := set $api "TEMPLATES_DIR" .Values.templates.mountPath }}
@@ -44,7 +43,7 @@ kind: ConfigMap
 metadata:
   name: {{ include "kompendium.templatesConfigMap" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 data:
   {{- range $file, $content := .Values.templates.files }}

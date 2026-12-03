@@ -62,9 +62,10 @@ Die Aufteilung ist mit T6 noch abzustimmen (Kapitel 8).
 
 - Ein Tag `vX.Y.Z` baut `:X.Y.Z`, `:X.Y` und das Chart `X.Y.Z`; die CI prüft danach, dass beide ohne Login abrufbar
   sind, und bricht ab, wenn Tag und `Chart.yaml` nicht passen.
-- Wichtige Values: `image.tag`, `api.resources`, `api.env` (b-api: `B_API_KEY_SOURCE=delegation`, `B_API_ROUTE`),
-  `api.secrets.existingSecret`, `persistence.*.storageClass`, `networkPolicy.enabled`/`publicFrom`/`internalFrom`,
-  `ingress.hosts`, `updaters.mode`, `tracing.otlpEndpoint`.
+- Wichtige Values (Aufbau nach den Deployment-Vorgaben der IT, D124): `image.tag`, `resources`, `config.apiEnv`
+  (b-api: `B_API_KEY_SOURCE=delegation`, `B_API_ROUTE`, `B_API_BASE_URL`), `config.existingSecret`,
+  `global.cluster.storage.data.spec` oder `persistence.*.storageClass`, `networkPolicy.clients`/`extraIngress`,
+  `ingress.hosts`, `updaters.mode`, `config.tracing.otlpEndpoint`.
 - Image 577 MB komprimiert, davon 304 MB Modelle; ohne Modelle rund 275 MB. Die Modelle im Image weichen von der Regel
   ab; die Begründung steht im Steckbrief.
 

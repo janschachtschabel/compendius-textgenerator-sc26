@@ -88,7 +88,7 @@ def test_gitlab_builds_with_the_buildkit_github_pins() -> None:
         for step in job.get("steps", [])
         if str(step.get("uses", "")).startswith("docker/setup-buildx-action@")
     }
-    created = re.findall(r"--driver-opt image=(\S+)", " ".join(gitlab["docker build"]["script"]))
+    created = re.findall(r"--driver-opt image=(\S+)", " ".join(gitlab[".image"]["script"]))
 
     assert len(github) == 1 and created == list(github), (github, created)
 

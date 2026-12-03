@@ -1,23 +1,23 @@
-Kompendiale Texte {{ include "kompendium.imageTag" . }} ist installiert (Release {{ .Release.Name }}, Namespace {{ .Release.Namespace }}).
+{{- $name := include "edusharing_common_lib.names.name" . -}}
+Kompendiale Texte {{ .Values.image.tag | default .Chart.AppVersion }} ist installiert (Release {{ .Release.Name }}, Namespace {{ .Release.Namespace }}).
 
-Die API (Port http, {{ .Values.api.port }}):
-{{- if .Values.ingress.enabled }}
+Die API (Port api, {{ .Values.service.port.api.external }}):
+  im Cluster: http://{{ $name }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port.api.external }}
+  von hier:   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $name }} {{ .Values.service.port.api.external }}:{{ .Values.service.port.api.external }}
+              curl http://127.0.0.1:{{ .Values.service.port.api.external }}/openapi.json
+{{- if and .Values.ingress.enabled (not .Values.global.cluster.istio.enabled) }}
 {{- range .Values.ingress.hosts }}
-  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ . }}/openapi.json
+  von außen:  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ . }}/openapi.json
 {{- end }}
-{{- else }}
-  im Cluster: http://{{ include "kompendium.apiName" . }}.{{ .Release.Namespace }}.svc:{{ .Values.api.port }}
-  von hier:   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kompendium.apiName" . }} {{ .Values.api.port }}
-              curl http://127.0.0.1:{{ .Values.api.port }}/openapi.json
 {{- end }}
 
-Der Port internal ({{ .Values.api.internalPort }}) mit /health, /ready, /metrics und dem Stand der Daten bleibt im
-Cluster: kein Ingress führt dorthin{{ if .Values.networkPolicy.enabled }}, und die NetworkPolicy lässt nur networkPolicy.internalFrom zu{{ end }}.
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kompendium.apiName" . }} {{ .Values.api.internalPort }}
-  curl http://127.0.0.1:{{ .Values.api.internalPort }}/health
+Der Port management ({{ .Values.service.port.management }}) mit /health, /ready, /metrics und dem Stand der Daten bleibt
+im Cluster: kein Ingress führt dorthin.
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $name }} {{ .Values.service.port.management }}:{{ .Values.service.port.management }}
+  curl http://127.0.0.1:{{ .Values.service.port.management }}/health
 
 /ready meldet 503, bis der ZIM-Updater die Pflichtarchive geladen hat (Profil standard rund 19 GB).
-{{- if eq .Values.updaters.mode "cronjob" }}
+{{- if eq (include "kompendium.updaterMode" .) "cronjob" }}
 
 Updater als CronJobs (Zeitzone {{ .Values.updaters.timeZone }}):
 {{- range $key := list "zimUpdater" "lehrplanUpdater" "wikidataUpdater" "gndUpdater" }}

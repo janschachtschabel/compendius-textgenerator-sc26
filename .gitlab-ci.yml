@@ -1,28 +1,46 @@
-# Pipeline fuer das interne GitLab, aufgebaut wie die der Plattform-Projekte (Muster vom 29.09.2026): die Stufen build,
-# test, humanitec und deploy, Pipelines fuer Branches. Anders als im Muster laufen auch Tags, damit ein Release (v2.5.0)
-# sein Image bekommt. Das Repository baut ein einziges Image, eingebundene Teil-Pipelines braucht es nicht. Sie prueft
-# und veroeffentlicht wie .github/workflows/ci.yml und dependency-audit.yml.
+# Pipeline fuer das interne GitLab nach den Deployment-Vorgaben der IT (02.12.2026, Anhang B; D124), aufgebaut wie die
+# der b-api: die Stufen test, build und deploy. Ein Branch baut sein Image unter dem Branch-Slug und sein Chart als
+# 0.0.0-<slug>, ein Tag vX.Y.Z beides als X.Y.Z; nie ein Commit-SHA als Tag. Mit global.image.pullPolicy Always im
+# Chart zieht ein neu gestarteter Pod das neue Image desselben Tags: delete-pod loescht die Pods nach dem Push.
+# Sie prueft wie .github/workflows/ci.yml und dependency-audit.yml.
 stages:
-  - build
   - test
-  - humanitec
+  - build
   - deploy
 
 workflow:
   rules:
     - if: $CI_COMMIT_BRANCH
     - if: $CI_COMMIT_TAG
+  # Ein neuerer Commit desselben Branches bricht die aeltere Pipeline ab, soweit ihre Jobs interruptible sind; das
+  # Ausrollen nicht
+  auto_cancel:
+    on_new_commit: interruptible
 
 variables:
   UV_LINK_MODE: copy
   UV_CACHE_DIR: .uv-cache
+  SERVICE: compendious-text-generator
+  # Registry-Pfad community: Annahme der IT bis zur Antwort auf ihren offenen Punkt 11
+  IMAGE: $DOCKER_REGISTRY/community/$SERVICE
+  CHART: deploy/helm/$SERVICE
+
+# Ausrollen auf Staging: delete-pod loescht die Pods der API, Kubernetes startet sie mit dem neuen Image des Branch-Tags.
+# Agent und Namespace wie bei der b-api (offene Punkte 7 und 8 der IT); der Job deploy-k8s-staging laeuft erst, wenn
+# die Variable K8S_STAGING_ENABLED auf "true" steht, also wenn die IT den Agenten fuer dieses Projekt freigegeben hat.
+# Das Muster trifft nur <nameOverride>-<Hash>-<Id>, nicht die Updater (tests/test_helm_chart.py).
+include:
+  - component: ${CI_SERVER_FQDN}/edu-sharing/ci-cd-components/kubernetes/delete-pod@main
+    inputs:
+      suffix: "-staging"
+      cluster-agent: "edu-sharing/k8s-cicd/k8s-agents:edu-sharing"
+      cluster-namespace: "b-api-staging"
+      pod-name: "^compendious-text-generator-[0-9a-f]+-[0-9a-z]+$"
 
 default:
   # Per Digest gepinnt wie die Basis-Images des Dockerfiles, mit derselben uv-Version wie Dockerfile und GitHub-CI
   # (tests/test_ci_pins.py); ab uv 0.12 gibt es das Image nur auf Debian 13 (Audit 2026-09-28, AB-06, BE-16)
   image: ghcr.io/astral-sh/uv:0.13.0-python3.13-trixie-slim@sha256:40215b626e22e4ff65839863624c4b885b8829b1a66ce895b7be20eca7fabe6d
-  # Ein neuerer Commit desselben Branches bricht die aeltere Pipeline ab (GitLab: "Auto-cancel redundant pipelines");
-  # nur "docker tag" laeuft zu Ende, wenn es einmal begonnen hat
   interruptible: true
   cache:
     - key:
@@ -33,7 +51,7 @@ default:
   before_script:
     - uv sync --frozen --all-extras
 
-# Die Pruefungen: jede Pipeline ausser der woechentlichen des Audits, ohne auf das Image zu warten
+# Die Pruefungen: jede Pipeline ausser der woechentlichen des Audits
 .checks:
   stage: test
   needs: []
@@ -42,77 +60,21 @@ default:
       when: never
     - when: on_success
 
-# Das Image: nur main, develop und Tags, nie in der woechentlichen Pipeline
-.image-rules:
+# Ein Branch: Image und Chart unter dem Branch-Slug
+.branch-rules:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH
 
-# Docker-in-Docker fuer Bau und Tag des Images, Variablen wie in der alten Pipeline: $DIND_IMAGE, $DIND_HOST,
-# $DIND_DRIVER, $DIND_TLS_CERTDIR. Die Registry nennt $DOCKER_REGISTRY mit $DOCKER_USERNAME und $DOCKER_PASSWORD; ohne
-# $DOCKER_REGISTRY nimmt der Job die Registry des GitLab selbst ($CI_REGISTRY_IMAGE).
-.docker:
-  image: $DIND_IMAGE
-  variables:
-    DOCKER_HOST: "$DIND_HOST"
-    DOCKER_DRIVER: "$DIND_DRIVER"
-    DOCKER_TLS_CERTDIR: "$DIND_TLS_CERTDIR"
-    IMAGE_NAME: $DOCKER_REGISTRY/projects/wlo/compendious-text-fastapi
-  services:
-    - name: "$DIND_IMAGE"
-      alias: docker
-      entrypoint: ["env", "-u", "DOCKER_HOST"]
-      command: ["dockerd-entrypoint.sh"]
-  cache: []
-  before_script:
-    - docker --version
-    - |
-      if [ -z "$DOCKER_REGISTRY" ]; then
-        DOCKER_REGISTRY="$CI_REGISTRY" DOCKER_USERNAME="$CI_REGISTRY_USER" DOCKER_PASSWORD="$CI_REGISTRY_PASSWORD"
-        IMAGE_NAME="$CI_REGISTRY_IMAGE"
-      fi
-    - echo "$DOCKER_PASSWORD" | docker login "$DOCKER_REGISTRY" -u "$DOCKER_USERNAME" --password-stdin
+# Ein Release-Tag vX.Y.Z: Image und Chart als X.Y.Z (eine Vorabversion wie v2.6.0-rc.1 baut nichts)
+.release-rules:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
 
-# --- build: das Image unter seinem Commit ----------------------------------------------------------------------------
-# Die Beispielarchive des Funktionstests baut libzim mit den Helfern der Testsuite; das Docker-in-Docker-Image hat die
-# Umgebung des Projekts nicht, darum ein eigener Job, dessen Archive "docker build" als Artefakt bekommt.
-sample archives:
-  extends: .image-rules
-  stage: build
-  script:
-    - uv run python scripts/smoke_image.py --write-archives smoke-zim
-  artifacts:
-    paths:
-      - smoke-zim/*.zim
-    expire_in: 1 day
-
-# Das Tag :<Commit> aendert sich nie; auf dieses Image kann die Stufe humanitec zeigen. Die Namen main, latest, develop
-# und die Version bekommt es erst in deploy, wenn die Tests bestanden sind.
-docker build:
-  extends: [.docker, .image-rules]
-  stage: build
-  needs: ["sample archives"]
-  script:
-    # BuildKit in einem eigenen Container, per Digest gepinnt wie in der GitHub-CI (tests/test_ci_pins.py), mit seinem
-    # Cache in der Registry (:buildcache): ohne ihn laedt jeder Bau Pakete und Modelle neu. Ein Cache, den die Registry
-    # nicht annimmt, laesst den Bau nicht scheitern (ignore-error).
-    - docker buildx create --name ci --driver docker-container --driver-opt image=moby/buildkit:buildx-stable-1@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8 --use
-    # Der Commit steht im Image, /health meldet ihn (Audit 2026-09-27, BE-01; auf GitLab 2026-09-28, BE-16)
-    - >-
-      docker buildx build --load --build-arg GIT_REVISION=$CI_COMMIT_SHA --tag $IMAGE_NAME:$CI_COMMIT_SHA
-      --cache-from type=registry,ref=$IMAGE_NAME:buildcache
-      --cache-to type=registry,ref=$IMAGE_NAME:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
-      .
-    # Funktionstest vor dem Push wie in der GitHub-CI: gehaertet wie in docker-compose.yml, /health nennt den Commit und
-    # das geladene Model2Vec-Modell, ein Kompendium aus den Beispielarchiven, 422 fuer ein LLM-Profil ohne LLM,
-    # Entitaeten, QA-Paare, die Pruefansicht und die Befehle der vier Sidecars. Er braucht nur Python und httpx; der
-    # Container laeuft im Dienst "docker", die Archive kommen per Volume hinein.
-    - apk add --no-cache python3 py3-httpx
-    - python3 scripts/smoke_image.py --archives smoke-zim --host docker --image $IMAGE_NAME:$CI_COMMIT_SHA --revision $CI_COMMIT_SHA --hardened --embeddings
-    - docker image push $IMAGE_NAME:$CI_COMMIT_SHA
-
-# --- test: jede Pipeline, ohne auf das Image zu warten ---------------------------------------------------------------
+# --- test ------------------------------------------------------------------------------------------------------------
 ruff:
   extends: .checks
   script:
@@ -166,33 +128,120 @@ ui-scripts:
     - node --version
     - node --test tests/ui/*.test.mjs
 
-# --- humanitec -------------------------------------------------------------------------------------------------------
-# Hier meldet ein Job das Image $IMAGE_NAME:$CI_COMMIT_SHA bei Humanitec an und stoesst das Deployment an. Er folgt,
-# sobald Organisation, Anwendung und Token der Plattform bekannt sind (docs/uebergabe/README.md, CI im GitLab).
+# Helm wie in der Pruefung der IT (3.20.0, per Digest gepinnt). Die Common Lib liegt auch in charts/ (fuer Tests ohne
+# Netz); die CI holt sie wie die b-api neu aus dem Helm-Repository (Vorgabe der IT, Kapitel 2). build ginge nur mit
+# helm repo add.
+.helm:
+  image:
+    name: alpine/helm:3.20.0@sha256:2240b3c3e917a156c4af570c7f8bdf951072196de69f2a0d06e2cd2fc0ba40a8
+    entrypoint: [""]
+  cache: []
+  before_script:
+    - helm dependency update "$CHART"
 
-# --- deploy: der gepruefte Commit bekommt seine Namen ----------------------------------------------------------------
-# Wie in der GitHub-CI: main als :main und :latest, ein Tag v2.5.0 als :2.5.0 und :2.5 (eine Vorabversion wie
-# v2.6.0-rc.1 nur als :2.6.0-rc.1), develop als :develop. Einmal begonnen laeuft der Job zu Ende, und je Branch oder Tag
-# laeuft nur einer; eine aeltere Pipeline hat bis hierher ein neuerer Commit abgebrochen, darum zeigen :main und
-# :latest nie auf einen aelteren Commit zurueck.
-docker tag:
-  extends: [.docker, .image-rules]
-  stage: deploy
-  interruptible: false
-  resource_group: image-tags-$CI_COMMIT_REF_SLUG
+chart:
+  extends: [.helm, .checks]
   script:
+    - helm lint --strict "$CHART"
+    - helm lint --strict "$CHART" --values "$CHART/ci/all-on-values.yaml"
+    # ohne eigene Values ausrollbar (Vorgabe der IT, Kapitel 3), und mit jedem Schalter an
+    - helm template t "$CHART" > /dev/null
+    - helm template t "$CHART" --values "$CHART/ci/all-on-values.yaml" --api-versions monitoring.coreos.com/v1 > /dev/null
+
+# --- build: erst nach bestandenen Pruefungen -------------------------------------------------------------------------
+# Docker-in-Docker, Variablen wie in der alten Pipeline: $DIND_IMAGE, $DIND_HOST, $DIND_DRIVER, $DIND_TLS_CERTDIR. Die
+# Registry nennt $DOCKER_REGISTRY mit $DOCKER_USERNAME und $DOCKER_PASSWORD; ohne $DOCKER_REGISTRY nimmt der Job die
+# Registry des GitLab selbst ($CI_REGISTRY_IMAGE).
+.docker:
+  stage: build
+  image: $DIND_IMAGE
+  variables:
+    DOCKER_HOST: "$DIND_HOST"
+    DOCKER_DRIVER: "$DIND_DRIVER"
+    DOCKER_TLS_CERTDIR: "$DIND_TLS_CERTDIR"
+  services:
+    - name: "$DIND_IMAGE"
+      alias: docker
+      entrypoint: ["env", "-u", "DOCKER_HOST"]
+      command: ["dockerd-entrypoint.sh"]
+  cache: []
+  before_script:
+    - docker --version
     - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
-        version="${CI_COMMIT_TAG#v}"
-        tags="$version"
-        case "$version" in
-          *-*) ;;
-          *.*.*) tags="$tags ${version%.*}" ;;
-        esac
-      elif [ "$CI_COMMIT_BRANCH" = main ]; then
-        tags="main latest"
-      else
-        tags="$CI_COMMIT_REF_SLUG"
+      if [ -z "$DOCKER_REGISTRY" ]; then
+        DOCKER_REGISTRY="$CI_REGISTRY" DOCKER_USERNAME="$CI_REGISTRY_USER" DOCKER_PASSWORD="$CI_REGISTRY_PASSWORD"
+        IMAGE="$CI_REGISTRY_IMAGE"
       fi
-    - docker pull $IMAGE_NAME:$CI_COMMIT_SHA
-    - for tag in $tags; do docker tag $IMAGE_NAME:$CI_COMMIT_SHA $IMAGE_NAME:$tag && docker image push $IMAGE_NAME:$tag || exit 1; done
+    - echo "$DOCKER_PASSWORD" | docker login "$DOCKER_REGISTRY" -u "$DOCKER_USERNAME" --password-stdin
+
+# Die Beispielarchive des Funktionstests baut libzim mit den Helfern der Testsuite; das Docker-in-Docker-Image hat die
+# Umgebung des Projekts nicht, darum ein eigener Job, dessen Archive der Bau als Artefakt bekommt.
+sample archives:
+  stage: build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - uv run python scripts/smoke_image.py --write-archives smoke-zim
+  artifacts:
+    paths:
+      - smoke-zim/*.zim
+    expire_in: 1 day
+
+# Ein Job fuer Branch und Release: der Tag ist die Version eines Tags vX.Y.Z, sonst der Branch-Slug.
+.image:
+  extends: .docker
+  needs: ["sample archives"]
+  script:
+    - TAG="${CI_COMMIT_TAG#v}"; TAG="${TAG:-$CI_COMMIT_REF_SLUG}"
+    # BuildKit in einem eigenen Container, per Digest gepinnt wie in der GitHub-CI (tests/test_ci_pins.py), mit seinem
+    # Cache in der Registry (:buildcache): ohne ihn laedt jeder Bau Pakete und Modelle neu. Ein Cache, den die Registry
+    # nicht annimmt, laesst den Bau nicht scheitern (ignore-error).
+    - docker buildx create --name ci --driver docker-container --driver-opt image=moby/buildkit:buildx-stable-1@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8 --use
+    # Der Commit steht im Image (Label und /health), nicht im Tag (Audit 2026-09-27, BE-01)
+    - >-
+      docker buildx build --load --build-arg GIT_REVISION=$CI_COMMIT_SHA --tag $IMAGE:$TAG
+      --cache-from type=registry,ref=$IMAGE:buildcache
+      --cache-to type=registry,ref=$IMAGE:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+      .
+    # Funktionstest vor dem Push wie in der GitHub-CI: gehaertet wie in docker-compose.yml, /health nennt den Commit und
+    # das geladene Model2Vec-Modell, ein Kompendium aus den Beispielarchiven, 422 fuer ein LLM-Profil ohne LLM,
+    # Entitaeten, QA-Paare, die Pruefansicht und die Befehle der vier Sidecars. Er braucht nur Python und httpx; der
+    # Container laeuft im Dienst "docker", die Archive kommen per Volume hinein.
+    - apk add --no-cache python3 py3-httpx
+    - python3 scripts/smoke_image.py --archives smoke-zim --host docker --image $IMAGE:$TAG --revision $CI_COMMIT_SHA --hardened --embeddings
+    - docker image push $IMAGE:$TAG
+
+image branch:
+  extends: [.image, .branch-rules]
+
+image release:
+  extends: [.image, .release-rules]
+
+# Das Chart: ein Branch als 0.0.0-<slug> mit appVersion <slug>, ein Tag als X.Y.Z. Die Ablage im Helm-Repository
+# (Nexus) folgt, sobald die IT ihren offenen Punkt 10 beantwortet und einen Zugang gibt; bis dahin ein Artefakt.
+.chart:
+  extends: .helm
+  stage: build
+  script:
+    - VERSION="${CI_COMMIT_TAG#v}"; CHART_VERSION="${VERSION:-0.0.0-$CI_COMMIT_REF_SLUG}"; APP_VERSION="${VERSION:-$CI_COMMIT_REF_SLUG}"
+    - helm package "$CHART" --version "$CHART_VERSION" --app-version "$APP_VERSION" -d dist
+  artifacts:
+    paths:
+      - dist/*.tgz
+
+chart branch:
+  extends: [.chart, .branch-rules]
+
+chart release:
+  extends: [.chart, .release-rules]
+
+# --- deploy ----------------------------------------------------------------------------------------------------------
+# Der Job aus der Komponente delete-pod (deploy-k8s + suffix): nach dem Image des Branches main, nicht abbrechbar
+deploy-k8s-staging:
+  needs: ["image branch"]
+  interruptible: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $K8S_STAGING_ENABLED == "true"'

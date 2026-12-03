@@ -77,9 +77,10 @@ Tag Image und Chart in derselben Version (OCI-Registry).</li>
 <ul>
 <li>Ein Tag <code>vX.Y.Z</code> baut <code>:X.Y.Z</code>, <code>:X.Y</code> und das Chart <code>X.Y.Z</code>; die CI prüft danach, dass beide ohne Login abrufbar
 sind, und bricht ab, wenn Tag und <code>Chart.yaml</code> nicht passen.</li>
-<li>Wichtige Values: <code>image.tag</code>, <code>api.resources</code>, <code>api.env</code> (b-api: <code>B_API_KEY_SOURCE=delegation</code>, <code>B_API_ROUTE</code>),
-<code>api.secrets.existingSecret</code>, <code>persistence.*.storageClass</code>, <code>networkPolicy.enabled</code>/<code>publicFrom</code>/<code>internalFrom</code>,
-<code>ingress.hosts</code>, <code>updaters.mode</code>, <code>tracing.otlpEndpoint</code>.</li>
+<li>Wichtige Values (Aufbau nach den Deployment-Vorgaben der IT, D124): <code>image.tag</code>, <code>resources</code>, <code>config.apiEnv</code>
+(b-api: <code>B_API_KEY_SOURCE=delegation</code>, <code>B_API_ROUTE</code>, <code>B_API_BASE_URL</code>), <code>config.existingSecret</code>,
+<code>global.cluster.storage.data.spec</code> oder <code>persistence.*.storageClass</code>, <code>networkPolicy.clients</code>/<code>extraIngress</code>,
+<code>ingress.hosts</code>, <code>updaters.mode</code>, <code>config.tracing.otlpEndpoint</code>.</li>
 <li>Image 577 MB komprimiert, davon 304 MB Modelle; ohne Modelle rund 275 MB. Die Modelle im Image weichen von der Regel
 ab; die Begründung steht im Steckbrief.</li>
 </ul>

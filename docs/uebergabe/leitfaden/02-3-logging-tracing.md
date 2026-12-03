@@ -25,7 +25,7 @@ Dienst-ID und Trace-ID, die der Dienst übernimmt und weitergibt.
 - JSON-Format mit mindestens `timestamp`, `level`, `service` (Dienst-ID), `trace_id`, `span_id`, `message`; für die
   lokale Entwicklung auf Klartext umschaltbar. Log-Level per Env steuerbar (etwa `LOG_LEVEL`).
 - OpenTelemetry für Spans und Weitergabe: FastAPI- und HTTP-Client-Instrumentierung, B3 als Propagator
-  (`OTEL_PROPAGATORS`), `OTEL_SERVICE_NAME` gleich der Dienst-ID. Der Export der Spans (`tracing.otlpEndpoint`) ist im
+  (`OTEL_PROPAGATORS`), `OTEL_SERVICE_NAME` gleich der Dienst-ID. Der Export der Spans (`config.tracing.otlpEndpoint`) ist im
   Chart abschaltbar.
 - Eine Zeile je Anfrage mit Routenklasse, Status, Dauer und `trace_id`, statt des Access-Logs des Servers. Routenklasse
   statt rohem Pfad, weil der Pfad Text des Aufrufers ist.
@@ -43,6 +43,6 @@ Dienst-ID und Trace-ID, die der Dienst übernimmt und weitergibt.
   Hinter dem Proxy kommt der Header nur an, wenn `allowedResponseHeaders` ihn freigibt, der Body immer.
 - Das Access-Log von uvicorn ist aus; die eigene Zeile je Anfrage nennt keine Header. Metriken zählen nach Routenklasse;
   die Startzeile einer Anfrage nennt noch den rohen Pfad (offen).
-- Der Export der Spans ist über den Helm-Wert `tracing.otlpEndpoint` einstellbar.
+- Der Export der Spans ist über den Helm-Wert `config.tracing.otlpEndpoint` einstellbar.
 
 Muster: `app/tracing.py`, `app/api/request_log.py`, `app/logging.py`.

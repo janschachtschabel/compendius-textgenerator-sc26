@@ -1,40 +1,37 @@
-{{- if .Values.serviceMonitor.enabled }}
+{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1" }}
+{{- if .Values.global.metrics.servicemonitor.enabled }}
+{{- $metrics := .Values.config.metrics }}
+{{- $secret := $metrics.bearerToken.secretName | default .Values.config.existingSecret }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "kompendium.apiName" . }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
-    {{- with .Values.serviceMonitor.labels }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
 spec:
   selector:
     matchLabels:
-      {{- include "kompendium.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: api
+      {{- include "kompendium.apiSelector" . | nindent 6 }}
   namespaceSelector:
     matchNames:
       - {{ .Release.Namespace }}
   endpoints:
-    # Der Port internal (9000): am Port http antwortet /metrics mit 404
-    - port: internal
-      path: {{ .Values.serviceMonitor.path }}
-      interval: {{ .Values.serviceMonitor.interval }}
-      scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
-      {{- if .Values.serviceMonitor.bearerToken.enabled }}
-      {{- if not (.Values.serviceMonitor.bearerToken.secretName | default .Values.api.secrets.existingSecret) }}
-      {{- fail "serviceMonitor.bearerToken braucht serviceMonitor.bearerToken.secretName oder api.secrets.existingSecret" }}
-      {{- end }}
+    # Der Port management (9000): am API-Port antwortet /metrics mit 404
+    - port: http-management
+      path: {{ $metrics.path }}
+      interval: {{ .Values.global.metrics.scrape.interval }}
+      scrapeTimeout: {{ .Values.global.metrics.scrape.timeout }}
+      {{- if and $metrics.bearerToken.enabled $secret }}
       authorization:
         type: Bearer
         credentials:
-          name: {{ .Values.serviceMonitor.bearerToken.secretName | default .Values.api.secrets.existingSecret }}
-          key: {{ .Values.serviceMonitor.bearerToken.key }}
+          name: {{ $secret }}
+          key: {{ $metrics.bearerToken.key }}
       {{- end }}
       relabelings:
         # Die Regeln fragen up{job="kompendium"}; ohne diesen Namen hieße der Job wie der Service
         - targetLabel: job
-          replacement: {{ .Values.serviceMonitor.jobName }}
+          replacement: {{ $metrics.jobName }}
+{{- end }}
 {{- end }}

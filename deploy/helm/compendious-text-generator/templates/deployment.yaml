@@ -1,93 +1,87 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "kompendium.apiName" . }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
   labels:
-    {{- include "kompendium.labels" . | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.api.replicaCount }}
+  replicas: {{ .Values.replicaCount }}
   {{- end }}
-  {{- with .Values.api.strategy }}
+  {{- with .Values.strategy }}
   strategy:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "kompendium.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: api
+      {{- include "kompendium.apiSelector" . | nindent 6 }}
   template:
     metadata:
-      {{- $meta := include "kompendium.podMeta" (dict "root" . "component" "api") | fromYaml }}
+      labels:
+        {{- include "kompendium.apiSelector" . | nindent 8 }}
+        {{- include "edusharing_common_lib.labels.version" . | nindent 8 }}
       annotations:
         # Eine geänderte Konfiguration startet die Pods neu
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
-        {{- with $meta.annotations }}
-        {{- toYaml . | nindent 8 }}
+        checksum/configmap-env: {{ include (print .Template.BasePath "/configmap-env.yaml") . | sha256sum | trunc 63 }}
+        sidecar.istio.io/inject: {{ .Values.global.cluster.istio.enabled | quote }}
+        {{- with include "kompendium.podAnnotations" . }}
+        {{- . | nindent 8 }}
         {{- end }}
-      labels:
-        {{- toYaml $meta.labels | nindent 8 }}
     spec:
       {{- include "kompendium.podCommon" . | trim | nindent 6 }}
-      terminationGracePeriodSeconds: {{ .Values.api.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriod }}
       containers:
-        - name: api
+        - name: {{ include "edusharing_common_lib.names.name" . }}
           image: {{ include "kompendium.image" . }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
           ports:
-            - name: http
-              containerPort: {{ .Values.api.port }}
+            - name: api
+              containerPort: {{ .Values.service.port.api.internal }}
               protocol: TCP
-            - name: internal
-              containerPort: {{ .Values.api.internalPort }}
+            - name: management
+              containerPort: {{ .Values.service.port.management }}
               protocol: TCP
           envFrom:
             - configMapRef:
                 name: {{ include "kompendium.envConfigMap" . }}
             - configMapRef:
                 name: {{ include "kompendium.apiEnvConfigMap" . }}
-          {{- if or (and .Values.api.secrets.existingSecret .Values.api.secrets.keys) .Values.api.extraEnv }}
+            {{- with .Values.config.existingSecret }}
+            - secretRef:
+                name: {{ . }}
+                optional: true
+            {{- end }}
+          {{- with .Values.config.extraEnv }}
           env:
-            {{- if .Values.api.secrets.existingSecret }}
-            {{- range .Values.api.secrets.keys }}
-            - name: {{ . }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $.Values.api.secrets.existingSecret }}
-                  key: {{ . }}
-                  optional: true
-            {{- end }}
-            {{- end }}
-            {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
-            {{- end }}
           {{- end }}
-          {{- with .Values.containerSecurityContext }}
+          {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.api.probes.startup }}
+          # Alle Proben am Port management: am API-Port antworten /health und /ready mit 404 (D110). /ready meldet
+          # 503 ohne die Pflichtarchive, /health nur, ob der Prozess lebt.
           startupProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.api.probes.readiness }}
+            httpGet: { path: /health, port: management }
+            {{- toYaml .Values.startupProbe | nindent 12 }}
           readinessProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.api.probes.liveness }}
+            httpGet: { path: /ready, port: management }
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
           livenessProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.api.lifecycle }}
+            httpGet: { path: /health, port: management }
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          {{- with .Values.preStopSleepSeconds }}
           lifecycle:
-            {{- toYaml . | nindent 12 }}
+            preStop:
+              exec:
+                command: [sleep, {{ . | toString | quote }}]
           {{- end }}
           resources:
-            {{- toYaml .Values.api.resources | nindent 12 }}
+            {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: tmp
-              mountPath: {{ .Values.api.tmpEmptyDir.mountPath }}
+              mountPath: {{ .Values.tmpEmptyDir.mountPath }}
             # zim und state nur lesend: nur die Updater schreiben (D113)
             - name: zim
               mountPath: {{ .Values.persistence.zim.mountPath }}
@@ -103,7 +97,7 @@ spec:
       volumes:
         - name: tmp
           emptyDir:
-            sizeLimit: {{ .Values.api.tmpEmptyDir.sizeLimit }}
+            sizeLimit: {{ .Values.tmpEmptyDir.sizeLimit }}
         - name: zim
           persistentVolumeClaim:
             claimName: {{ include "kompendium.claimName" (dict "root" . "volume" "zim") }}

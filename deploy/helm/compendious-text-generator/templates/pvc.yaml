@@ -1,13 +1,21 @@
 {{- range $volume := list "zim" "state" }}
 {{- $p := index $.Values.persistence $volume }}
 {{- if and $p.create (not $p.existingClaim) }}
+{{- /* Die Werte des Volumes gehen vor, global.cluster.storage.data.spec ergänzt (etwa storageClassName) */}}
+{{- /* set statt merge: merge füllte ein leeres storageClassName ("-") aus dem globalen Wert */}}
+{{- $spec := deepCopy ($.Values.global.cluster.storage.data.spec | default dict) }}
+{{- $_ := set $spec "accessModes" $p.accessModes }}
+{{- $_ := set $spec "resources" (dict "requests" (dict "storage" $p.size)) }}
+{{- if $p.storageClass }}
+{{- $_ := set $spec "storageClassName" (ternary "" $p.storageClass (eq "-" $p.storageClass)) }}
+{{- end }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "kompendium.claimName" (dict "root" $ "volume" $volume) }}
   labels:
-    {{- include "kompendium.labels" $ | nindent 4 }}
+    {{- include "edusharing_common_lib.labels" $ | nindent 4 }}
   {{- if or $p.keep $p.annotations }}
   annotations:
     {{- if $p.keep }}
@@ -19,17 +27,6 @@ metadata:
     {{- end }}
   {{- end }}
 spec:
-  accessModes:
-    {{- toYaml $p.accessModes | nindent 4 }}
-  {{- if $p.storageClass }}
-  {{- if eq "-" $p.storageClass }}
-  storageClassName: ""
-  {{- else }}
-  storageClassName: {{ $p.storageClass | quote }}
-  {{- end }}
-  {{- end }}
-  resources:
-    requests:
-      storage: {{ $p.size }}
+  {{- toYaml $spec | nindent 2 }}
 {{- end }}
 {{- end }}
