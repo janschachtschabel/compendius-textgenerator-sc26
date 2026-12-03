@@ -11,13 +11,13 @@
 |---|---|
 | **Service** | Kompendiale Texte (`compendious-text-generator`) |
 | **Funktionalität** | Erstellt zu einem Thema einen belegten Sachtext aus Wikipedia, Klexikon, Lehrplänen und WLO-Sammlung; dazu Lehrplanbezüge, Sammlungsüberblick, Frage-Antwort-Paare, Entitäten (Wikidata, GND) |
-| **Stabile Version** | 🟢 vorhanden (3.0.0 · GitLab-Tag 0.0.8) |
+| **Stabile Version** | 🟢 vorhanden (3.0.1 · GitLab-Tag 0.0.9) |
 | **Technischer Owner** | Jan Schachtschabel (Vertretung offen) |
 | **Jira** | 🟢 vorhanden ([GEN-323](https://edu-sharing.atlassian.net/browse/GEN-323), [GEN-346](https://edu-sharing.atlassian.net/browse/GEN-346)) |
 | **Deployment Status** | 🟢 extern (Testserver) · 🔴 staging · 🔴 prod |
 | **Repository** | 🟢 vorhanden ([GitLab](https://scm.edu-sharing.com/edu-sharing/projects/wlo/compendious-text-generator); Entwicklung auf [GitHub](https://github.com/janschachtschabel/compendius-textgenerator-sc26)) |
 | **OpenAPI Spec** | 🟢 vorhanden (`GET /openapi.json`, `/docs`) |
-| **Pipeline und Git-Tags** | 🟢 vorhanden (Branch → `:<slug>`, Tag → `:X.Y.Z`, je mit Chart; delete-pod für Staging) |
+| **Pipeline und Git-Tags** | 🟢 vorhanden (Branch → `:<slug>`, Tag → `:X.Y.Z`, je mit Chart; delete-pod für Staging, eingeschaltet mit `K8S_STAGING_ENABLED`) |
 | **Endpunkte** | 🟢 vorhanden (öffentlich: `/api/v2/…`; Infrastruktur: `/health`, `/ready`, `/metrics`) |
 | **Endpunkte auf zwei Ports** | 🟢 vorhanden (8000 öffentlich, 9000 Infrastruktur) |
 | **Header / Content-Types** | 🟢 geprüft (ein: `Authorization`, B3, `traceparent`; aus: `X-B3-TraceId`; nur JSON) |
@@ -83,7 +83,7 @@
 1. **Kritisch:** Proxy-Eintrag mit `forwardDelegation`, `delegationScopes: llm` und Header-Freigaben – b-api-Team
 2. Route `kompendium` anlegen – Admin der b-api
 3. Cluster-Werte fürs Chart (StorageClass RWX, Secret) – T4 und T6
-4. IT: Registry-Pfad (Nr. 11), Ablage der Charts (Nr. 10), delete-pod-Agent und Namespace (Nr. 7, 8), Egress (Nr. 5)
+4. IT: Registry-Pfad (Nr. 11), Ablage der Charts (Nr. 10), delete-pod-Agent, Komponente und Namespace (Nr. 7, 8), Egress (Nr. 5)
 5. Status-Codes der b-api bei erreichtem Limit bestätigen – b-api-Team
 6. Vertretung benennen; Image-Größe (579 MB, Modelle im Image) entscheiden
 7. Ende-zu-Ende-Test mit Delegations-Token über `/bapi/**`
