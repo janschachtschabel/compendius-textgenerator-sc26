@@ -19,7 +19,7 @@ Alle Werte mit Beschreibung (`## @param`) stehen in [values.yaml](values.yaml); 
 # Ohne Values: alles, was jeder Cluster hat (API, Updater als CronJobs, zwei PVCs), ohne Ingress, NetworkPolicy,
 # Monitoring und Secret; die Ressourcen heißen compendious-text-generator, compendious-text-generator-zim-updater usw.
 helm upgrade --install compendious-text-generator oci://ghcr.io/janschachtschabel/charts/compendious-text-generator \
-  --version 2.28.2 --namespace b-api --values meine-values.yaml
+  --version 2.29.0 --namespace b-api --values meine-values.yaml
 
 # Testen ohne Ingress
 kubectl -n b-api port-forward svc/compendious-text-generator 8000:8000

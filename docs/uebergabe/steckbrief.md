@@ -11,7 +11,7 @@
 |---|---|
 | **Service** | Kompendiale Texte (`compendious-text-generator`) |
 | **Funktionalität** | Erstellt zu einem Thema einen belegten Sachtext aus Wikipedia, Klexikon, Lehrplänen und WLO-Sammlung; dazu Lehrplanbezüge, Sammlungsüberblick, Frage-Antwort-Paare, Entitäten (Wikidata, GND) |
-| **Stabile Version** | 🟢 vorhanden (2.28.2 · GitLab-Tag 0.0.7) |
+| **Stabile Version** | 🟢 vorhanden (2.29.0 auf GitHub; GitLab-Tag 0.0.7 = 2.28.2) |
 | **Technischer Owner** | Jan Schachtschabel (Vertretung offen) |
 | **Jira** | 🟢 vorhanden ([GEN-323](https://edu-sharing.atlassian.net/browse/GEN-323), [GEN-346](https://edu-sharing.atlassian.net/browse/GEN-346)) |
 | **Deployment Status** | 🟢 extern (Testserver) · 🔴 staging · 🔴 prod |

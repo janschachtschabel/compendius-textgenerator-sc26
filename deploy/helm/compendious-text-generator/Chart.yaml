@@ -7,8 +7,8 @@ type: application
 # version und appVersion folgen der Version in pyproject.toml (tests/test_helm_chart.py); die CI packt zu jedem Tag
 # vX.Y.Z das Chart mit genau dieser Version und schiebt es nach oci://ghcr.io/janschachtschabel/charts. Ein Branch
 # bekommt das Chart 0.0.0-<slug> mit appVersion <slug>, also dem Image seines Branch-Tags.
-version: 2.28.2
-appVersion: "2.28.2"
+version: 2.29.0
+appVersion: "2.29.0"
 # CronJob.spec.timeZone ist ab 1.27 stabil
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/janschachtschabel/compendius-textgenerator-sc26
