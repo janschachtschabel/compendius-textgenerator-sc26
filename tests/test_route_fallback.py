@@ -132,6 +132,38 @@ def test_a_missing_route_met_with_the_token_of_a_request_keeps_its_llm() -> None
     assert {r.headers["authorization"] for r in b_api.requests} == {token}
 
 
+class RouteOfTheService(BApi):
+    """The route belongs to the service's account (b-api: account routes): its key gets the route, a caller's token of
+    another account a 400 "No route configured"."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.route_exists = "authorization" not in request.headers
+        return super().__call__(request)
+
+
+def test_a_missing_route_met_with_the_token_of_a_request_leaves_the_route_to_every_other_request() -> None:
+    """A caller's key speaks of its own account's routes (D106): its 400 sends only that request to the model, while
+    the service's key and later requests keep the route (audit 2026-12-04)."""
+    b_api, clock = RouteOfTheService(), Clock()
+    llm = client(b_api, clock)
+    token = RequestKey("Authorization", "Bearer bdt_" + "t" * 40)
+
+    use_request_key(token)
+    assert llm.chat(MESSAGES, max_output_tokens=10).text == "OK"
+    assert llm.chat(MESSAGES, max_output_tokens=10).text == "OK"
+    use_request_key(None)
+    assert llm.chat(MESSAGES, max_output_tokens=10).text == "OK"
+
+    assert b_api.paths() == [
+        "/api/v1/llm/router/chat/completions",  # the token: no route for its account
+        "/api/v1/llm/openai/chat/completions",  # ... so this call goes to the model,
+        "/api/v1/llm/openai/chat/completions",  # ... and so does the rest of that request,
+        "/api/v1/llm/router/chat/completions",  # while the service's key keeps its route
+    ]
+    assert not llm.route_fallback.active()
+    assert {r.headers.get("authorization") for r in b_api.requests[:3]} == {token.value}
+
+
 def test_the_router_as_provider_has_nothing_to_fall_back_to() -> None:
     """B_API_PROVIDER=router: the route is all there is; its absence stays an error as before."""
     b_api, clock = BApi(), Clock()

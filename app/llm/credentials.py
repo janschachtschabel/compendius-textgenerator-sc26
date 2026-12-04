@@ -44,11 +44,12 @@ class UnusableKeyError(ValueError):
 @dataclass(eq=False)
 class RequestKey:
     """The key of one request: the header it came in and its value, as it came. ``refused`` holds why the b-api
-    refused it once it has (D106)."""
+    refused it once it has (D106); ``route_missing`` that the router knows no route of B_API_ROUTE for it (D123)."""
 
     header: str
     value: str = field(repr=False)
     refused: str | None = None
+    route_missing: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def refuse(self, reason: str) -> bool:
@@ -58,6 +59,14 @@ class RequestKey:
                 return False
             self.refused = reason
             return True
+
+    def note_route_missing(self) -> bool:
+        """Note that the router knows no route of B_API_ROUTE for the key: the rest of the request goes to the model
+        (D123). ``True`` the first time in the request, which is logged."""
+        with self._lock:
+            first = not self.route_missing
+            self.route_missing = True
+            return first
 
 
 _current: ContextVar[RequestKey | None] = ContextVar("b_api_request_key", default=None)

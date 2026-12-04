@@ -12,6 +12,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -135,6 +136,29 @@ OWN = LF.join(
 def test_defuse_keeps_what_the_service_writes() -> None:
     assert unsafe(OWN) == []
     assert defuse(OWN) == OWN
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        "<!-- f: Fach=" + "|".join(f"Fach {n}" for n in range(400)) + " -->",  # a long facet list
+        "<!-- f: Fach=Mathematik <Grundschule>|Deutsch -->",  # written before markers encoded "<" (A01)
+        '<!-- kompendium:section id=sc26_3 status=redaktionell-geprüft facets="Fach=A <B>" hash=0123abcd4567 -->',
+    ],
+)
+def test_defuse_keeps_long_markers_and_those_written_before_the_escapes(marker: str) -> None:
+    assert defuse(marker) == marker
+
+
+@pytest.mark.parametrize("opener", ["<!-- f: ", "<!-- kompendium:section ", "<!-- f: <<<< "])
+def test_a_kept_block_full_of_open_markers_takes_linear_time(opener: str) -> None:
+    """A kept block of an earlier compendium reaches defuse as the caller wrote it: a line of markers never closed
+    cost quadratic time, an hour for the 2,000,000 characters allowed (audit 2026-12-04)."""
+    text = opener * 20_000
+    started = time.perf_counter()
+    defused = defuse(text)
+    assert time.perf_counter() - started < 1.0
+    assert "<!--" not in defused  # nothing of it is kept as a comment of the service
 
 
 def _source(**fields: object) -> Source:

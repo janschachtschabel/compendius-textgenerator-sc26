@@ -7,6 +7,22 @@ Versionen nach Semantic Versioning: eine neue Einstellung oder neues Verhalten i
 Patch-Version; einige frühe Patch-Versionen (2.2.2, 2.4.2, 2.6.1, 2.6.2) änderten auch Verhalten. Die Tags 0.1.0 bis
 0.2.0 gehören zum Vorgängerdienst, dem alten Dienst im GitLab, und stehen nur kurz am Ende.
 
+## 3.0.2 – 2026-12-04
+
+Zwei Korrekturen aus dem Sicherheitsaudit mit dem security-audit-skill von Cloudflare
+([Bericht](docs/audits/2026-12-04-security-audit-skill.md), Quick-Profil, nur Quellen). Keine neue Einstellung.
+
+- **Route-Rückfall je Anfrage (D123):** Antwortete die b-api auf den Schlüssel einer Anfrage (Delegations-Token)
+  „No route configured“ oder 404, schickte der Dienst zehn Minuten lang jeden Aufruf aller Anfragen direkt an
+  `B_API_MODEL`, auch die mit dem eigenen Schlüssel. Routen gehören einem Konto: Jetzt geht nur der Rest dieser
+  Anfrage ans Modell, alle anderen behalten die Route; `/health` zeigt `route_missing` nur noch für die Route des
+  Dienstes.
+- **Linearer Entschärfer:** Ein behaltener Baustein eines früheren Kompendiums (`existing_markdown`) mit vielen nie
+  geschlossenen Markern auf einer Zeile (`<!-- f: `) kostete in `defuse()` quadratische Zeit, bei den erlaubten
+  2.000.000 Zeichen rund eine Stunde Rechenzeit eines Workers. Die Suche nach dem Ende eines Markers endet jetzt am
+  nächsten `<!--`; lange Marker und solche mit einem `<` aus der Zeit vor A01 bleiben erhalten.
+- **Doku:** Audit-Bericht und offene Hinweise in `docs/audits/`, Leitfaden 02-1 (Rückfall je Anfrage).
+
 ## 3.0.1 – 2026-12-03
 
 - **GitLab-Pipeline:** Die Komponente `delete-pod` und der Job `deploy-k8s-staging` (jetzt in

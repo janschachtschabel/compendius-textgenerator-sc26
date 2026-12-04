@@ -39,8 +39,12 @@ _LINE_START = re.compile(r"^([ \t]*)(?:([#>+\-*=_~|:])|(\d{1,9})([.)]))", re.M)
 _ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
 # What defuse leaves: an escape, the service's own comments (section marker, facet marker, end of a facet block) and
 # the start of a link to a web address. What it defuses: any other link or image target, an image, a reference
-# definition with a target that is no web address, and every other start of HTML.
-_OWN = r"\\.|<!-- (?:kompendium:section [^\n]*?|f: [^\n]*?|/f) -->|\]\(<?(?i:https?://)"
+# definition with a target that is no web address, and every other start of HTML. The inside of a comment ends at the
+# next "<!--": a line of markers never closed in a kept block cost quadratic time while the search ran to the end of
+# the line from each of them (audit 2026-12-04). A "<" alone stays allowed, as markers written before they encoded it
+# hold it (A01); a length limit would have taken long facet lists for foreign comments.
+_COMMENT = r"(?:[^<\n]|<(?!!--))*?"
+_OWN = rf"\\.|<!-- (?:kompendium:section {_COMMENT}|f: {_COMMENT}|/f) -->|\]\(<?(?i:https?://)"
 _DEFUSE = re.compile(
     rf"(?P<kept>{_OWN})|(?P<target>\]\()|(?P<image>!(?=\[))|(?P<html><(?=[A-Za-z/?])|(?<=<)!)"
     r"|(?P<definition>\](?=:[ \t]*\n?[ \t]*(?!<?(?i:https?://))\S))"

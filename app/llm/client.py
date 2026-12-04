@@ -333,7 +333,8 @@ class BApiClient:
         ``prompt`` names the question, whose reasoning effort ``reasoning_efforts`` may set (M59).
         """
         body = self._body(messages, max_output_tokens, prompt)
-        routed = bool(self.route) and not self.route_fallback.active()
+        key = request_key()
+        routed = bool(self.route) and not self.route_fallback.active() and not (key is not None and key.route_missing)
         if not routed:
             body["model"] = self.model
         try:
@@ -342,7 +343,7 @@ class BApiClient:
                 request=request,
             )  # fmt: skip
         except RouteMissingError:
-            self._route_missing()
+            self._route_missing(key)
             routed = False
             data, reached = self._request(
                 "POST", self._chat_url(routed), json_body={**body, "model": self.model}, timeout_s=timeout_s,
@@ -365,8 +366,19 @@ class BApiClient:
         provider = self.provider if routed or not self.route_fallback.provider else self.route_fallback.provider
         return f"{self.base_url}/api/v1/llm/{provider}/chat/completions"
 
-    def _route_missing(self) -> None:
-        """The route is missing: the model goes to the provider for the next minutes; said once (D123)."""
+    def _route_missing(self, key: RequestKey | None = None) -> None:
+        """The route is missing: the model goes to the provider for the next minutes; said once (D123). Met with the
+        key of a request, the answer speaks of that key's account (D106): only the rest of that request goes to the
+        model, every other request and the service's own key keep the route (audit 2026-12-04)."""
+        if key is not None:
+            if key.note_route_missing():
+                log.warning(
+                    "b-api has no route %r for the key of this request: its calls go to %s at %s directly (D123)",
+                    self.route,
+                    self.model,
+                    self.route_fallback.provider,
+                )
+            return
         if self.route_fallback.note_missing():
             log.warning(
                 "b-api has no route %r for this key: calling %s at %s directly for %d minutes, then the route again "

@@ -150,7 +150,9 @@ beide Formen.
 - **Route vor dem Anlegen (D123, 2.28.0):** Kennt die b-api die Route nicht (400 „No route configured“ oder
   kein Routing), schickt der Dienst denselben Aufruf an `B_API_MODEL` beim Anbieter und bleibt zehn Minuten
   dabei, dann versucht er die Route wieder; das Log sagt es einmal, `/health` zeigt `route_missing`. So steht
-  `B_API_ROUTE=kompendium` schon in `.env.example`, bevor ein Administrator die Route anlegt.
+  `B_API_ROUTE=kompendium` schon in `.env.example`, bevor ein Administrator die Route anlegt. Trifft die
+  Antwort den Schlüssel einer Anfrage (Delegations-Token), spricht sie nur von dessen Konto: Nur der Rest dieser
+  Anfrage geht ans Modell, alle anderen Anfragen und der eigene Schlüssel behalten die Route (Audit 04.12.2026).
 - Die vorgeschlagene Route `kompendium` (`deploy/b-api/route-kompendium.json`) enthält nur noch gpt-6-luna und
   gpt-5.6-luna; die Qwen-Stufen sind gestrichen, weil der Dienst GPT-Parameter schickt (`reasoning_effort` low,
   `verbosity`). Ein Test hält die Datei bei einer Familie.
