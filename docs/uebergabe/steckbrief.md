@@ -1,6 +1,6 @@
 # Technischer Service-Steckbrief
 
-[Übergabe](README.md) · Stand 03.12.2026 · Vorlage „Technischer Service-Steckbrief“ von Team 6 · Details:
+[Übergabe](README.md) · Stand 04.12.2026 · Vorlage „Technischer Service-Steckbrief“ von Team 6 · Details:
 [Antworten für das IT-Team](anforderungen.md), [Leitfaden für Dienste](leitfaden-dienste.md)
 
 🟢 vorhanden / geprüft · 🔴 nicht vorhanden · 🔵 in Klärung / in Nacharbeit
@@ -11,7 +11,7 @@
 |---|---|
 | **Service** | Kompendiale Texte (`compendious-text-generator`) |
 | **Funktionalität** | Erstellt zu einem Thema einen belegten Sachtext aus Wikipedia, Klexikon, Lehrplänen und WLO-Sammlung; dazu Lehrplanbezüge, Sammlungsüberblick, Frage-Antwort-Paare, Entitäten (Wikidata, GND) |
-| **Stabile Version** | 🟢 vorhanden (3.0.1 · GitLab-Tag 0.0.9) |
+| **Stabile Version** | 🟢 vorhanden (3.0.2 · GitLab-Tag 0.0.10) |
 | **Technischer Owner** | Jan Schachtschabel (Vertretung offen) |
 | **Jira** | 🟢 vorhanden ([GEN-323](https://edu-sharing.atlassian.net/browse/GEN-323), [GEN-346](https://edu-sharing.atlassian.net/browse/GEN-346)) |
 | **Deployment Status** | 🟢 extern (Testserver) · 🔴 staging · 🔴 prod |
@@ -56,6 +56,7 @@
 | **Network Policy** | 🟢 vorhanden (Common Lib, nur eingehend; aus wie vorgegeben) |
 | **ENV Variablen** | 🟢 geprüft (90, alle mit Vorgabe: [konfiguration.md](https://scm.edu-sharing.com/edu-sharing/projects/wlo/compendious-text-generator/-/blob/main/docs/uebergabe/konfiguration.md)) |
 | **Benötigte Secrets** | 🟢 geprüft (keine Pflicht; optional `API_KEYS`, `ADMIN_TOKEN`, `METRICS_TOKEN`, edu-sharing-Konto) |
+| **Sicherheitsaudit** | 🟢 geprüft (04.12., security-audit-skill von Cloudflare, nur Quellen: [Bericht](https://scm.edu-sharing.com/edu-sharing/projects/wlo/compendious-text-generator/-/blob/main/docs/audits/2026-12-04-security-audit-skill.md); zwei Hinweise in 3.0.2 behoben, einer offen für die Pipeline) |
 
 ## Monitoring und Betrieb
 
@@ -87,3 +88,4 @@
 5. Status-Codes der b-api bei erreichtem Limit bestätigen – b-api-Team
 6. Vertretung benennen; Image-Größe (579 MB, Modelle im Image) entscheiden
 7. Ende-zu-Ende-Test mit Delegations-Token über `/bapi/**`
+8. Registry-Zugang der Pipeline: `DOCKER_PASSWORD` nur für geschützte Refs, Tags `X.Y.Z`, `main` und `buildcache` geschützt (Audit NV-4) – IT
